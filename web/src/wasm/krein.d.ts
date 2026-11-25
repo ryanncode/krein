@@ -1,7 +1,15 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export function list_alpoge_toy_fixtures_wasm(): string;
+
 export function run_compute_wasm(start_val_str: string, max_steps: number, beta: number, time_t: number, log_cb: Function): Promise<any>;
+
+export function run_finite_theta_wasm(prime: number, extension_degree: number, dimensions_json: string, coupling: number, cm_prime: number, cm_order_a: number, params_k: number, params_m: number, params_t: number, siegel_d: number, siegel_box_n: number, siegel_h: number, siegel_max_p: number): string;
+
+export function run_path_quadric_wasm(fixture_id: string, extension_degree: number, k_max: number): string;
+
+export function run_stepanov_sweep_wasm(fixture_id: string, extension_degree: number, degree_a: number, blocks_b: number, multiplicity_m: number): string;
 
 export function run_zero_resonance_wasm(primorial_bound: number, t_min: number, t_max: number, steps: number, sigma: number): any;
 
@@ -9,7 +17,11 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly list_alpoge_toy_fixtures_wasm: () => [number, number, number, number];
     readonly run_compute_wasm: (a: number, b: number, c: number, d: number, e: number, f: any) => any;
+    readonly run_finite_theta_wasm: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number, number, number];
+    readonly run_path_quadric_wasm: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly run_stepanov_sweep_wasm: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly run_zero_resonance_wasm: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasm_bindgen__convert__closures_____invoke__h6d88c33cb9854d57: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen__convert__closures_____invoke__h614e2c42420373d2: (a: number, b: number, c: any, d: any) => void;

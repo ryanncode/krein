@@ -6,6 +6,7 @@ pub mod field;
 pub mod finite_theta;
 pub mod multiplicity_solver;
 pub mod path_quadric;
+pub mod wasm_api;
 
 /// Canonical engine options along the three orthogonal axes of the Alpoge toy setting
 /// reconstruction (`remark.pdf` pp. 2-3, fn. 3).

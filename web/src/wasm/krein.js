@@ -1,6 +1,28 @@
 /* @ts-self-types="./krein.d.ts" */
 
 /**
+ * @returns {string}
+ */
+export function list_alpoge_toy_fixtures_wasm() {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ret = wasm.list_alpoge_toy_fixtures_wasm();
+        var ptr1 = ret[0];
+        var len1 = ret[1];
+        if (ret[3]) {
+            ptr1 = 0; len1 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred2_0 = ptr1;
+        deferred2_1 = len1;
+        return getStringFromWasm0(ptr1, len1);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * @param {string} start_val_str
  * @param {number} max_steps
  * @param {number} beta
@@ -13,6 +35,99 @@ export function run_compute_wasm(start_val_str, max_steps, beta, time_t, log_cb)
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.run_compute_wasm(ptr0, len0, max_steps, beta, time_t, log_cb);
     return ret;
+}
+
+/**
+ * @param {number} prime
+ * @param {number} extension_degree
+ * @param {string} dimensions_json
+ * @param {number} coupling
+ * @param {number} cm_prime
+ * @param {number} cm_order_a
+ * @param {number} params_k
+ * @param {number} params_m
+ * @param {number} params_t
+ * @param {number} siegel_d
+ * @param {number} siegel_box_n
+ * @param {number} siegel_h
+ * @param {number} siegel_max_p
+ * @returns {string}
+ */
+export function run_finite_theta_wasm(prime, extension_degree, dimensions_json, coupling, cm_prime, cm_order_a, params_k, params_m, params_t, siegel_d, siegel_box_n, siegel_h, siegel_max_p) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(dimensions_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.run_finite_theta_wasm(prime, extension_degree, ptr0, len0, coupling, cm_prime, cm_order_a, params_k, params_m, params_t, siegel_d, siegel_box_n, siegel_h, siegel_max_p);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * @param {string} fixture_id
+ * @param {number} extension_degree
+ * @param {number} k_max
+ * @returns {string}
+ */
+export function run_path_quadric_wasm(fixture_id, extension_degree, k_max) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(fixture_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.run_path_quadric_wasm(ptr0, len0, extension_degree, k_max);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * @param {string} fixture_id
+ * @param {number} extension_degree
+ * @param {number} degree_a
+ * @param {number} blocks_b
+ * @param {number} multiplicity_m
+ * @returns {string}
+ */
+export function run_stepanov_sweep_wasm(fixture_id, extension_degree, degree_a, blocks_b, multiplicity_m) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(fixture_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.run_stepanov_sweep_wasm(ptr0, len0, extension_degree, degree_a, blocks_b, multiplicity_m);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
 }
 
 /**
@@ -145,7 +260,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 22, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 29, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h6d88c33cb9854d57);
             return ret;
         },

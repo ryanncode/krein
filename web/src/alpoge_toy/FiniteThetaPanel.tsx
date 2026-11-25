@@ -1,0 +1,306 @@
+import { useEffect, useState } from 'react';
+import { BlockMath, InlineMath } from 'react-katex';
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { metricCardStyle, toyStyles } from './styles';
+import type { FiniteThetaWasmPayload, ToyPreset } from './types';
+import { runFiniteTheta } from './wasmClient';
+
+type ThetaConfig = NonNullable<ToyPreset['thetaConfig']>;
+
+interface FiniteThetaPanelProps {
+  config: ThetaConfig;
+  onChangeConfig: (next: ThetaConfig) => void;
+}
+
+const CHAIN_PRESETS: { label: string; dims: number[] }[] = [
+  { label: '2 → 1 → 2', dims: [2, 1, 2] },
+  { label: '2 → 2 → 1 → 2', dims: [2, 2, 1, 2] },
+  { label: '1 → 2 → 1', dims: [1, 2, 1] },
+];
+
+export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelProps) {
+  const [data, setData] = useState<FiniteThetaWasmPayload | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    runFiniteTheta(config)
+      .then((res) => {
+        if (!cancelled) setData(res);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err?.toString() ?? 'Failed to evaluate finite Weil theta chain');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [config]);
+
+  const cmChartData = data?.cm_progression.map((row) => ({
+    order: row.derivative_order_a,
+    exact: row.exact_discrete_exponent,
+    asymptotic: Number(row.asymptotic_series.toFixed(2)),
+  })) ?? [];
+
+  const svChartData = data?.theta_chain.steps.map((st) => ({
+    step: `Step ${st.step_index} (dim ${st.target_dim})`,
+    topSv: Number(st.top_singular_value.toFixed(4)),
+    bottomSv: Number(st.bottom_singular_value.toFixed(4)),
+    rank: st.effective_rank,
+  })) ?? [];
+
+  const update = (patch: Partial<ThetaConfig>) => onChangeConfig({ ...config, ...patch });
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      <section style={toyStyles.card}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
+          <h2 style={{ ...toyStyles.sectionTitle, margin: 0 }}>
+            Finite Weil Seesaw Duality &amp; Characteristic-Zero Bridges
+          </h2>
+          {loading && <span style={{ fontSize: '12px', color: '#38bdf8', fontFamily: 'monospace' }}>Computing SVD &amp; seesaw checks...</span>}
+        </div>
+
+        <p style={{ margin: '0 0 1rem 0', color: '#d4d4d8', fontSize: '13px', lineHeight: 1.6 }}>
+          Realizes André Weil&apos;s 1964 finite unitary operators and Kudla&apos;s seesaw identity <InlineMath math="\langle \Theta_\phi(f_1'), f_2 \rangle = \langle f_1', \Theta_\phi(f_2) \rangle" /> over <InlineMath math="\mathbb{F}_q" />, alongside Katz&apos;s <InlineMath math="p" />-nilpotent CM derivations (<InlineMath math="D^p = A(E, \omega) D" />), unitary signature invariants, and biquadratic Siegel-zero congruences.
+        </p>
+
+        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+            <label htmlFor="th-prime" style={toyStyles.label}>Weil Field Prime</label>
+            <select
+              id="th-prime"
+              value={config.prime}
+              onChange={(e) => update({ prime: Number(e.target.value), extensionDegree: 1 })}
+              style={toyStyles.input}
+            >
+              <option value={3}>p = 3 (F₃)</option>
+              <option value={5}>p = 5 (F₅)</option>
+              <option value={7}>p = 7 (F₇)</option>
+            </select>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+            <label htmlFor="th-chain" style={toyStyles.label}>Space Dimension Chain</label>
+            <select
+              id="th-chain"
+              value={JSON.stringify(config.dimensions)}
+              onChange={(e) => update({ dimensions: JSON.parse(e.target.value) as number[] })}
+              style={toyStyles.input}
+            >
+              {CHAIN_PRESETS.map((cp) => (
+                <option key={cp.label} value={JSON.stringify(cp.dims)}>{cp.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+            <label htmlFor="th-cm-prime" style={toyStyles.label}>Inert CM Prime p</label>
+            <select
+              id="th-cm-prime"
+              value={config.cmPrime}
+              onChange={(e) => update({ cmPrime: Number(e.target.value) })}
+              style={toyStyles.input}
+            >
+              {[3, 5, 7, 11, 13].map((p) => (
+                <option key={p} value={p}>p = {p}</option>
+              ))}
+            </select>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+            <label htmlFor="th-cm-a" style={toyStyles.label}>Derivative Order a</label>
+            <input
+              id="th-cm-a"
+              type="number"
+              min={1}
+              max={5000}
+              value={config.cmOrderA}
+              onChange={(e) => update({ cmOrderA: Math.max(1, Math.min(5000, Number(e.target.value) || 100)) })}
+              style={{ ...toyStyles.input, width: '90px' }}
+            />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+            <label htmlFor="th-kmt" style={toyStyles.label}>Unitary Params (k, m, t)</label>
+            <select
+              id="th-kmt"
+              value={`${config.paramsK},${config.paramsM},${config.paramsT}`}
+              onChange={(e) => {
+                const [k, m, t] = e.target.value.split(',').map(Number);
+                update({ paramsK: k, paramsM: m, paramsT: t });
+              }}
+              style={toyStyles.input}
+            >
+              <option value="10,4,21">(10, 4, 21) → (98, 97)</option>
+              <option value="12,4,25">(12, 4, 25) → (116, 115)</option>
+              <option value="14,6,31">(14, 6, 31) → (206, 205)</option>
+            </select>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+            <label htmlFor="th-siegel-d" style={toyStyles.label}>Siegel Field Q(√d, √2)</label>
+            <select
+              id="th-siegel-d"
+              value={config.siegelD}
+              onChange={(e) => update({ siegelD: Number(e.target.value) })}
+              style={toyStyles.input}
+            >
+              <option value={-7}>d = -7</option>
+              <option value={-11}>d = -11</option>
+              <option value={-15}>d = -15</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      {error && (
+        <div style={{ padding: '0.9rem 1rem', background: '#450a0a', color: '#fca5a5', border: '1px solid #7f1d1d', borderRadius: '6px', fontSize: '13px' }}>
+          {error}
+        </div>
+      )}
+
+      {data && (
+        <>
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <div style={metricCardStyle('#10b981')}>
+              <div style={toyStyles.label}>Weil Unitarity Error</div>
+              <div style={{ fontSize: '19px', fontWeight: 700, fontFamily: 'monospace', color: '#34d399', marginTop: '0.2rem' }}>
+                {data.theta_chain.weil_unitarity_residual.toExponential(2)}
+              </div>
+              <div style={{ fontSize: '11px', color: '#9ca3af' }}>Fourier + chirp on C[V(F_q)]</div>
+            </div>
+            <div style={metricCardStyle('#10b981')}>
+              <div style={toyStyles.label}>Composite Seesaw Error</div>
+              <div style={{ fontSize: '19px', fontWeight: 700, fontFamily: 'monospace', color: '#34d399', marginTop: '0.2rem' }}>
+                {data.theta_chain.composite_seesaw_error.toExponential(2)}
+              </div>
+              <div style={{ fontSize: '11px', color: '#9ca3af' }}>Effective rank: {data.theta_chain.composite_effective_rank}</div>
+            </div>
+            <div style={metricCardStyle('#38bdf8')}>
+              <div style={toyStyles.label}>CM Inert Exponent (p={data.cm_inert.prime})</div>
+              <div style={{ fontSize: '19px', fontWeight: 700, fontFamily: 'monospace', color: '#38bdf8', marginTop: '0.2rem' }}>
+                p^{data.cm_inert.exact_discrete_exponent}
+              </div>
+              <div style={{ fontSize: '11px', color: '#9ca3af' }}>
+                at order a = {data.cm_inert.derivative_order_a}
+              </div>
+            </div>
+            <div style={metricCardStyle(data.ranks_params.invariants_hold ? '#a78bfa' : '#ef4444')}>
+              <div style={toyStyles.label}>Signature Step &amp; Terminal Ranks</div>
+              <div style={{ fontSize: '19px', fontWeight: 700, fontFamily: 'monospace', color: '#a78bfa', marginTop: '0.2rem' }}>
+                {data.ranks_params.n_at_m} vs {data.ranks_params.rank_x_prime}
+              </div>
+              <div style={{ fontSize: '11px', color: '#9ca3af' }}>
+                Start sig ({data.ranks_params.sig_y0[0]}, {data.ranks_params.sig_y0[1]}) → definite
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.25rem' }}>
+            <div style={toyStyles.card}>
+              <h3 style={toyStyles.sectionTitle}>Iterated Theta Chain SVD &amp; Seesaw</h3>
+              <div style={{ width: '100%', height: '240px', marginBottom: '0.75rem' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={svChartData} margin={{ top: 10, right: 20, bottom: 10, left: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#3f3f46" />
+                    <XAxis dataKey="step" tick={{ fontSize: 11, fill: '#9ca3af' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} />
+                    <Tooltip contentStyle={{ backgroundColor: '#1e1e24', borderColor: '#3f3f46', color: '#f3f4f6', fontSize: '12px' }} />
+                    <Legend wrapperStyle={{ fontSize: '11px' }} />
+                    <Line type="monotone" dataKey="topSv" name="Top Singular Value σ₁" stroke="#38bdf8" strokeWidth={2} />
+                    <Line type="monotone" dataKey="bottomSv" name="Bottom Singular Value σ_min" stroke="#f59e0b" strokeWidth={2} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              <table style={toyStyles.table}>
+                <thead>
+                  <tr>
+                    <th style={toyStyles.th}>Step</th>
+                    <th style={toyStyles.th}>Matrix Size</th>
+                    <th style={toyStyles.th}>Rank</th>
+                    <th style={toyStyles.th}>Seesaw Residual</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.theta_chain.steps.map((st) => (
+                    <tr key={st.step_index}>
+                      <td style={{ ...toyStyles.td, color: '#38bdf8' }}>{st.step_index}</td>
+                      <td style={toyStyles.td}>{st.rows} × {st.cols}</td>
+                      <td style={toyStyles.td}>{st.effective_rank}</td>
+                      <td style={{ ...toyStyles.td, color: '#34d399' }}>{st.seesaw_adjoint_error.toExponential(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div style={toyStyles.card}>
+              <h3 style={toyStyles.sectionTitle}>Katz p-Adic CM Derivation: Ordinary vs. Supersingular</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginBottom: '0.75rem', fontSize: '12px' }}>
+                <div style={{ ...toyStyles.panel, borderColor: '#4b5563' }}>
+                  <div style={{ color: '#9ca3af', fontWeight: 700, marginBottom: '0.25rem' }}>Ordinary Reduction (A = 1)</div>
+                  <InlineMath math="D^p = A(E,\omega)\,D = D" />
+                  <div style={{ color: '#9ca3af', fontSize: '11px', marginTop: '0.25rem' }}>Fixed under p-iteration; no nilpotency.</div>
+                </div>
+                <div style={{ ...toyStyles.panel, borderColor: '#38bdf8' }}>
+                  <div style={{ color: '#38bdf8', fontWeight: 700, marginBottom: '0.25rem' }}>Supersingular / Inert (A = 0)</div>
+                  <InlineMath math="D^p \equiv 0 \pmod{p}" />
+                  <div style={{ color: '#cbd5e1', fontSize: '11px', marginTop: '0.25rem' }}>
+                    Builds p^(⌊a/p⌋ + ⌊a/p³⌋ + …) divisibility.
+                  </div>
+                </div>
+              </div>
+              <div style={{ width: '100%', height: '215px' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={cmChartData} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#3f3f46" />
+                    <XAxis dataKey="order" tick={{ fontSize: 11, fill: '#9ca3af' }} label={{ value: 'Iteration Order a', position: 'insideBottom', offset: -4, fill: '#9ca3af', fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} />
+                    <Tooltip contentStyle={{ backgroundColor: '#1e1e24', borderColor: '#3f3f46', color: '#f3f4f6', fontSize: '12px' }} />
+                    <Legend wrapperStyle={{ fontSize: '11px' }} />
+                    <Line type="monotone" dataKey="exact" name="Exact floor exponent" stroke="#38bdf8" strokeWidth={2} />
+                    <Line type="monotone" dataKey="asymptotic" name="Continuous series estimate" stroke="#a78bfa" strokeDasharray="4 4" dot={false} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          <div style={toyStyles.card}>
+            <h3 style={toyStyles.sectionTitle}>Structural Transitions From Finite Fields to the Integers</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem', fontSize: '12px', color: '#d4d4d8', lineHeight: 1.55 }}>
+              {data.cm_inert.structural_breaks_from_fq.map((item, idx) => (
+                <div key={idx} style={toyStyles.panel}>
+                  <strong style={{ color: '#38bdf8' }}>{idx + 1}. </strong>
+                  {item}
+                </div>
+              ))}
+            </div>
+            <div style={{ marginTop: '0.75rem', fontSize: '12px', color: '#9ca3af' }}>
+              Biquadratic Siegel Determinant Check (<InlineMath math={`K = \\mathbb{Q}(\\sqrt{${data.siegel_contrast.fundamental_discriminant_d}}, \\sqrt{2})`} />): verified <InlineMath math="\theta^p \equiv g_p(\theta) \pmod p" /> at {data.siegel_contrast.admissible_primes_checked.length} primes, yielding contradiction bound <InlineMath math={`\\frac{3}{4}(1 + S_2/S_1) = ${data.siegel_contrast.contradiction_limit_ratio.toFixed(4)} < \\frac{7}{8}`} />.
+            </div>
+            <div style={{ marginTop: '0.4rem', fontSize: '12px', color: '#9ca3af' }}>
+              <BlockMath math={`r = k + m - 1 = ${data.ranks_params.r},\\quad \\mathrm{sig}(Y_0) = (${data.ranks_params.sig_y0[0]}, ${data.ranks_params.sig_y0[1]}),\\quad N(m) = ${data.ranks_params.n_at_m} = ${data.ranks_params.rank_x_prime} + 1`} />
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

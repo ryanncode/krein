@@ -4,6 +4,7 @@ import { InlineMath, BlockMath } from 'react-katex'
 import init, { run_compute_wasm, run_zero_resonance_wasm } from './wasm/krein.js'
 import wasmUrl from './wasm/krein_bg.wasm?url'
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts'
+import { AlpogeToyTab } from './alpoge_toy/AlpogeToyTab'
 
 interface GUEDataPoint {
   level: number;
@@ -36,7 +37,7 @@ const codeStyle = {
 }
 
 function App() {
-  const [activeTab, setActiveTab] = useState<'traversal' | 'resonance' | 'theory'>('traversal')
+  const [activeTab, setActiveTab] = useState<'traversal' | 'resonance' | 'alpoge_toy' | 'theory'>('traversal')
   const [startVal, setStartVal] = useState('27720000')
   const [maxSteps, setMaxSteps] = useState(20)
   const [result, setResult] = useState<GUEDataPoint[] | null>(null)
@@ -377,6 +378,22 @@ function App() {
           }}
         >
           Weil Explicit Formula
+        </button>
+        <button
+          onClick={() => setActiveTab('alpoge_toy')}
+          style={{
+            padding: '0.6rem 1.25rem',
+            background: activeTab === 'alpoge_toy' ? '#38bdf8' : '#27272a',
+            color: activeTab === 'alpoge_toy' ? '#0f172a' : '#d4d4d8',
+            border: 'none',
+            borderRadius: '6px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            fontSize: '13px',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          Alpöge Toy
         </button>
         <button
           onClick={() => setActiveTab('theory')}
@@ -754,7 +771,10 @@ function App() {
         </div>
       )}
 
-      {/* TAB 3: MATHEMATICAL GUIDE */}
+      {/* TAB 3: ALPOGE FINITE-FIELD TOY */}
+      {activeTab === 'alpoge_toy' && <AlpogeToyTab />}
+
+      {/* TAB 4: MATHEMATICAL GUIDE */}
       {activeTab === 'theory' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           <div style={{ background: '#27272a', padding: '1.5rem', borderRadius: '8px', border: '1px solid #3f3f46', color: '#d4d4d8', fontSize: '14px', lineHeight: '1.65' }}>
