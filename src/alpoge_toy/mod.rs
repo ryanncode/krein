@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 pub mod certificates;
 pub mod curves;
 pub mod field;
+pub mod finite_theta;
 pub mod multiplicity_solver;
 pub mod path_quadric;
 
