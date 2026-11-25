@@ -4,16 +4,21 @@ use wasm_bindgen::prelude::*;
 use super::certificates::ZeroMultiplicityCertificate;
 use super::curves::EnumeratedCurve;
 use super::finite_theta::{
-    compute_cm_inert_diagnostic, compute_siegel_determinant_contrast,
-    simulate_iterated_theta_chain, CmInertPrimeDiagnostic, RanksParamsSnapshot,
-    SiegelDeterminantContrastReport, ThetaLiftChainReport,
+    analyze_finite_orthogonal_dual_pair, compute_cm_inert_diagnostic,
+    compute_siegel_determinant_contrast, evaluate_discrete_positivity_window,
+    simulate_iterated_theta_chain, CmInertPrimeDiagnostic, FiniteOrthogonalDualPairReport,
+    RanksParamsSnapshot, SiegelDeterminantContrastReport, ThetaLiftChainReport,
+    WindowPositivityReport,
 };
 use super::multiplicity_solver::{
-    classical_binom_factorial_mod_p, lucas_binom_mod_p, sweep_feasibility_wedge,
-    FeasibilityWedgeSweep, FrobeniusWronskianEngine, HasseHyperderivativeEngine,
-    MultiplicitySolveReport,
+    classical_binom_factorial_mod_p, compute_stepanov_root_cost, lucas_binom_mod_p,
+    sweep_feasibility_wedge, FeasibilityWedgeSweep, FrobeniusWronskianEngine,
+    HasseHyperderivativeEngine, MultiplicitySolveReport, StepanovRootCostReport,
 };
-use super::path_quadric::{apply_scaled_fourier_step, evaluate_path_quadric_sweep};
+use super::path_quadric::{
+    apply_scaled_fourier_step, compare_complete_vs_path_quadric, evaluate_path_quadric_sweep,
+    fourier_step_matches_1d_weil_operator, CompleteGraphComparison,
+};
 use super::{CurveFixture, CurveSpec, FiniteFieldElement, CANONICAL_FIXTURES};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -78,6 +83,8 @@ pub struct PathQuadricWasmPayload {
     pub transfer_h_label: String,
     pub transfer_steps: Vec<TransferStepTelemetry>,
     pub points: Vec<PathQuadricPointDto>,
+    pub complete_vs_path: Vec<CompleteGraphComparison>,
+    pub weil_1d_fourier_residual: f64,
     pub dp_skipped_reason: Option<String>,
 }
 
@@ -125,6 +132,7 @@ pub struct StepanovWasmPayload {
     pub wedge_sweep: FeasibilityWedgeSweep,
     pub classical_vs_lucas: Vec<BinomialComparisonRow>,
     pub siegel_baseline: SiegelDeterminantContrastReport,
+    pub stepanov_root_cost: StepanovRootCostReport,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -141,6 +149,8 @@ pub struct FiniteThetaWasmPayload {
     pub cm_progression: Vec<CmOrderProgressionRow>,
     pub ranks_params: RanksParamsSnapshot,
     pub siegel_contrast: SiegelDeterminantContrastReport,
+    pub orthogonal_dual_pair: FiniteOrthogonalDualPairReport,
+    pub window_positivity: WindowPositivityReport,
 }
 
 fn is_prime_u64(n: u64) -> bool {
@@ -261,6 +271,7 @@ pub fn build_path_quadric_payload(
         .ok_or_else(|| "q overflowed u64".to_string())?;
 
     let base_curve = EnumeratedCurve::from_fixture(&fx, 1);
+    let weil_1d_fourier_residual = fourier_step_matches_1d_weil_operator(fx.prime);
     let eigenvalues = if matches!(fx.curve, CurveSpec::EllipticWeierstrass { .. }) {
         let (a1, a2) = EnumeratedCurve::frobenius_eigenvalues_fp(fx.prime, base_curve.trace_m);
         Some(EigenvalueSummary {
@@ -324,6 +335,8 @@ pub fn build_path_quadric_payload(
             transfer_h_label: format!("skipped DP/FFT at q = {} (> 49)", q),
             transfer_steps: Vec::new(),
             points: Vec::new(),
+            complete_vs_path: Vec::new(),
+            weil_1d_fourier_residual,
             dp_skipped_reason: Some(format!(
                 "Direct O(k q^3) hypersurface DP is skipped in interactive WASM for q = {} > 49; multi-n Frobenius eigenvalue tower above remains exact.",
                 q
@@ -354,6 +367,12 @@ pub fn build_path_quadric_payload(
         })
         .collect();
     let (transfer_h_label, transfer_steps) = compute_transfer_telemetry(&curve, k_max);
+    let mut complete_vs_path = Vec::new();
+    for k_cmp in 2..=k_max.min(4) {
+        if let Some(cmp) = compare_complete_vs_path_quadric(&curve, k_cmp) {
+            complete_vs_path.push(cmp);
+        }
+    }
 
     Ok(PathQuadricWasmPayload {
         fixture: fx_payload,
@@ -365,6 +384,8 @@ pub fn build_path_quadric_payload(
         transfer_h_label,
         transfer_steps,
         points,
+        complete_vs_path,
+        weil_1d_fourier_residual,
         dp_skipped_reason: None,
     })
 }
@@ -442,6 +463,7 @@ pub fn build_stepanov_sweep_payload(
     }
 
     let siegel_baseline = compute_siegel_determinant_contrast(-7, 20, 12, 61);
+    let stepanov_root_cost = compute_stepanov_root_cost(&hasse_report);
     let mut adjusted_fx = fx;
     adjusted_fx.extension_degree = extension_degree;
 
@@ -454,6 +476,7 @@ pub fn build_stepanov_sweep_payload(
         wedge_sweep,
         classical_vs_lucas,
         siegel_baseline,
+        stepanov_root_cost,
     })
 }
 
@@ -538,6 +561,9 @@ pub fn build_finite_theta_payload(
     let ranks_params = RanksParamsSnapshot::from_kmt(params_k, params_m, params_t);
     let siegel_contrast =
         compute_siegel_determinant_contrast(siegel_d, siegel_box_n, siegel_h, siegel_max_p);
+    let orth_p = if prime <= 7 { prime } else { 5 };
+    let orthogonal_dual_pair = analyze_finite_orthogonal_dual_pair(orth_p);
+    let window_positivity = evaluate_discrete_positivity_window(3.5, 4.0);
 
     Ok(FiniteThetaWasmPayload {
         theta_chain,
@@ -545,6 +571,8 @@ pub fn build_finite_theta_payload(
         cm_progression,
         ranks_params,
         siegel_contrast,
+        orthogonal_dual_pair,
+        window_positivity,
     })
 }
 
@@ -643,6 +671,8 @@ mod tests {
         assert_eq!(p19.points.last().unwrap().m_pow_k, "5764801");
         assert!(p19.extension_tower[0].overshoots_single_sqrt);
         assert_eq!(p19.transfer_steps.len(), 7);
+        assert!(!p19.complete_vs_path.is_empty());
+        assert!(p19.weil_1d_fourier_residual < 1e-11);
 
         let p29 = build_path_quadric_payload("ec_p29", 1, 8).expect("p29 payload");
         assert_eq!(p29.points.last().unwrap().q_times_n, "-4595427");
@@ -661,6 +691,7 @@ mod tests {
         assert_eq!(p29.hasse_report.matrix_rank, 174);
         assert!(p29.certificate.is_some());
         assert!(p29.siegel_baseline.frobenius_congruence_verified);
+        assert!(p29.stepanov_root_cost.local_ring_inequality_holds);
 
         let ext2 = build_stepanov_sweep_payload("ec_p5_ext2", 2, 24, 5, 7).expect("ec_p5_ext2");
         assert!(ext2.hasse_report.crossed_characteristic_p);
@@ -693,6 +724,9 @@ mod tests {
         assert_eq!(payload.ranks_params.n_at_m, 98);
         assert_eq!(payload.ranks_params.rank_x_prime, 97);
         assert!(payload.siegel_contrast.frobenius_congruence_verified);
+        assert_eq!(payload.orthogonal_dual_pair.o_v_order, 8);
+        assert!(payload.orthogonal_dual_pair.o_v_equivariance_residual < 1e-11);
+        assert!(payload.window_positivity.witness_found);
 
         assert!(build_finite_theta_payload(5, 1, &[3, 1], 1, 7, 100, 10, 4, 21, -7, 20, 12, 61).is_err());
         assert!(build_finite_theta_payload(4, 1, &[2, 1], 1, 7, 100, 10, 4, 21, -7, 20, 12, 61).is_err());

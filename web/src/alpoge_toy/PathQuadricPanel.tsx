@@ -303,6 +303,45 @@ export function PathQuadricPanel({
                   ))}
                 </tbody>
               </table>
+              <div style={{ marginTop: '0.65rem', fontSize: '12px', color: '#9ca3af' }}>
+                1D Finite Weil Fourier Link (<InlineMath math="h=1" />):{' '}
+                <code style={toyStyles.codeChip}>‖F₁ − √p · W_J‖_∞ = {data.weil_1d_fourier_residual.toExponential(1)}</code>
+              </div>
+            </div>
+          )}
+
+          {data.complete_vs_path.length > 0 && (
+            <div style={{ ...toyStyles.card, overflowX: 'auto' }}>
+              <h3 style={toyStyles.sectionTitle}>
+                Why Path Quadric <InlineMath math="Q_k" /> Prunes the Complete Graph <InlineMath math="K_k" /> (<InlineMath math="\sum_{i<j} x_i x_j" />)
+              </h3>
+              <p style={{ margin: '0 0 0.75rem 0', fontSize: '12px', color: '#cbd5e1', lineHeight: 1.55 }}>
+                Normalized Gauss-sum reciprocity has unit modulus <InlineMath math={`|y_1| = ${data.complete_vs_path[0].normalized_gauss_abs.toFixed(6)}`} /> (order {data.complete_vs_path[0].gauss_order}), coupling all pairs before edge pruning collapses <InlineMath math="O(q^k)" /> summation to <InlineMath math="O(k q^2)" /> transfer steps.
+              </p>
+              <table style={toyStyles.table}>
+                <thead>
+                  <tr>
+                    <th style={toyStyles.th}>k</th>
+                    <th style={toyStyles.th}>Path q·N_path</th>
+                    <th style={toyStyles.th}>Complete q·N_comp</th>
+                    <th style={toyStyles.th}>|R_path| / Env</th>
+                    <th style={toyStyles.th}>|R_comp| / Env</th>
+                    <th style={toyStyles.th}>Ops Collapse (k·q² vs q^k)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.complete_vs_path.map((row) => (
+                    <tr key={row.k}>
+                      <td style={{ ...toyStyles.td, color: '#38bdf8' }}>{row.k}</td>
+                      <td style={toyStyles.td}>{fmtInt(row.q_times_n_path)}</td>
+                      <td style={toyStyles.td}>{fmtInt(row.q_times_n_complete)}</td>
+                      <td style={{ ...toyStyles.td, color: '#34d399' }}>{(row.parseval_ratio_path * 100).toFixed(2)}%</td>
+                      <td style={toyStyles.td}>{(row.parseval_ratio_complete * 100).toFixed(2)}%</td>
+                      <td style={toyStyles.td}>{fmtInt(row.eval_ops_path)} vs {fmtInt(row.eval_ops_complete)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </>

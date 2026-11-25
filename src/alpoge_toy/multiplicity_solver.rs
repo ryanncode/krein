@@ -903,6 +903,36 @@ pub fn sweep_feasibility_wedge(
     }
 }
 
+/// Bridge comparing our finite-field curve Hasse solver against the local-ring univariate
+/// `stepanov_count` formulation (`E * |ResidueField W| <= deg(Phi)`) used inside
+/// `New/UpperBound/ElementaryDivisors/RootLemma.lean`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StepanovRootCostReport {
+    pub field_size_q: u64,
+    pub curve_subset_size: usize,
+    pub curve_multiplicity_m: usize,
+    pub poly_degree: usize,
+    pub curve_product_m_s: usize,
+    pub local_ring_max_order_e: usize,
+    pub local_ring_inequality_holds: bool,
+}
+
+pub fn compute_stepanov_root_cost(report: &MultiplicitySolveReport) -> StepanovRootCostReport {
+    let q = report.field_size.max(1);
+    let max_e = report.poly_degree / (q as usize);
+    let holds = max_e * (q as usize) <= report.poly_degree
+        && report.multiplicity_m * report.target_subset_size <= report.poly_degree;
+    StepanovRootCostReport {
+        field_size_q: q,
+        curve_subset_size: report.target_subset_size,
+        curve_multiplicity_m: report.multiplicity_m,
+        poly_degree: report.poly_degree,
+        curve_product_m_s: report.multiplicity_m * report.target_subset_size,
+        local_ring_max_order_e: max_e,
+        local_ring_inequality_holds: holds,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

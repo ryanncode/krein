@@ -283,7 +283,31 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
           </div>
 
           <div style={toyStyles.card}>
-            <h3 style={toyStyles.sectionTitle}>Structural Transitions From Finite Fields to the Integers</h3>
+            <h3 style={toyStyles.sectionTitle}>Structural Transitions, Finite <InlineMath math="O(2,\mathbb{F}_p)" /> Gram Matrix &amp; Window Positivity</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem', fontSize: '12px', color: '#d4d4d8', lineHeight: 1.55, marginBottom: '0.75rem' }}>
+              <div style={{ ...toyStyles.panel, borderColor: '#a78bfa' }}>
+                <div style={{ color: '#a78bfa', fontWeight: 700, marginBottom: '0.25rem' }}>
+                  Equivariant Dual Pair O(2, F_{data.orthogonal_dual_pair.prime}) × SL₂
+                </div>
+                <div style={{ fontFamily: 'monospace', fontSize: '11px' }}>
+                  |O(2)| = {data.orthogonal_dual_pair.o_v_order}, equivariance residual = {data.orthogonal_dual_pair.o_v_equivariance_residual.toExponential(1)}<br />
+                  Gram rank = {data.orthogonal_dual_pair.gram_rank}/{data.orthogonal_dual_pair.prime}, nonzero det(ΘΘ*) = {data.orthogonal_dual_pair.gram_nonzero_det.toFixed(4)}
+                </div>
+                <div style={{ color: '#9ca3af', fontSize: '11px', marginTop: '0.3rem' }}>
+                  {data.orthogonal_dual_pair.mathematical_boundary_note}
+                </div>
+              </div>
+              <div style={{ ...toyStyles.panel, borderColor: '#10b981' }}>
+                <div style={{ color: '#34d399', fontWeight: 700, marginBottom: '0.25rem' }}>
+                  Discrete Two-Scale Positivity Window (u ∈ [t, t²])
+                </div>
+                <div style={{ fontFamily: 'monospace', fontSize: '11px' }}>
+                  t = {data.window_positivity.grid_t.toFixed(1)}, X = {data.window_positivity.scale_x.toFixed(1)}<br />
+                  avg = {data.window_positivity.weighted_average_bound.toExponential(2)} ≤ e^(-t) = {data.window_positivity.target_exp_neg_t.toExponential(2)}<br />
+                  witness u* = {data.window_positivity.witness_u.toFixed(2)} (val = {data.window_positivity.witness_sub_val.toExponential(2)})
+                </div>
+              </div>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem', fontSize: '12px', color: '#d4d4d8', lineHeight: 1.55 }}>
               {data.cm_inert.structural_breaks_from_fq.map((item, idx) => (
                 <div key={idx} style={toyStyles.panel}>

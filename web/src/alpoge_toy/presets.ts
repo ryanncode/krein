@@ -125,6 +125,14 @@ export const LEAN_THEOREM_MANIFEST: LeanTheoremEntry[] = [
     summary: 'Iterates the transfer operator L_h and closes with Cauchy-Schwarz to bound |T_{k+1}(h)|.',
   },
   {
+    modulePath: 'AlpogeToy/Engines/PathQuadricParseval.lean',
+    theoremName: 'alpoge_path_quadric_error_bound',
+    signature: '‖p * quadricCount t k - (zeroMode t) ^ (k + 1)‖ ≤ (p - 1) * √(p ^ (k + 2))',
+    axioms: ['propext', 'Classical.choice', 'Quot.sound'],
+    tag: 'Full Parseval Closure',
+    summary: 'Sums harmonic modes over h ≠ 0 and pairs with exists_window_point_le_of_weighted_sum.',
+  },
+  {
     modulePath: 'AlpogeToy/Engines/HasseHyperderivative.lean',
     theoremName: 'hasseDeriv_zmod_leibniz',
     signature: 'hasseDeriv k (f * g) = ∑ ij ∈ antidiagonal k, hasseDeriv ij.1 f * hasseDeriv ij.2 g',
@@ -147,6 +155,22 @@ export const LEAN_THEOREM_MANIFEST: LeanTheoremEntry[] = [
     axioms: ['propext', 'Classical.choice', 'Quot.sound'],
     tag: 'Stepanov Counting Bound',
     summary: 'Caps target points linearly in ⌊deg(Φ) / m⌋ when Hasse hyperderivatives vanish to order m.',
+  },
+  {
+    modulePath: 'AlpogeToy/Engines/FrobeniusWronskian.lean',
+    theoremName: 'stepanov_local_ring_count',
+    signature: 'E * Fintype.card (ResidueField W) ≤ Φ.natDegree',
+    axioms: ['propext', 'Classical.choice', 'Quot.sound'],
+    tag: 'Local-Ring Stepanov',
+    summary: 'Matches RootLemma.lean stepanov_count over commutative rings receiving a finite local ring.',
+  },
+  {
+    modulePath: 'AlpogeToy/Engines/FiniteWeilTheta.lean',
+    theoremName: 'scaledFourierMatrix_gram_eq_scalar',
+    signature: 'gramMatrix (scaledFourierMatrix p h) = (p : ℂ) • 1',
+    axioms: ['propext', 'Classical.choice', 'Quot.sound'],
+    tag: 'Weil-Fourier Gram Bridge',
+    summary: 'Identifies the Section-1 Fourier transfer matrix with unitary Weil scaling alongside gramMatrix_quadratic_nonneg.',
   },
   {
     modulePath: 'AlpogeToy/Engines/FiniteWeilTheta.lean',

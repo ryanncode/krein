@@ -213,15 +213,15 @@ export function FeasibilityWedgePlot({
             {siegelM1 && (
               <div style={metricCardStyle('#38bdf8')}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                  <strong style={{ fontSize: '13px', color: '#38bdf8' }}>Order-1 Siegel Baseline (m = 1)</strong>
+                  <strong style={{ fontSize: '13px', color: '#38bdf8' }}>Order-1 Siegel &amp; Local-Ring Stepanov</strong>
                   <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#34d399' }}>
                     {siegelM1.frobenius_congruence_verified ? 'θ^p ≡ g_p(θ) OK' : 'Check failed'}
                   </span>
                 </div>
                 <div style={{ fontSize: '12px', fontFamily: 'monospace', color: '#d4d4d8', lineHeight: 1.55 }}>
-                  <div>K = Q(√{siegelM1.fundamental_discriminant_d}, √2), H = {siegelM1.weight_h}</div>
-                  <div>No higher derivatives; ratio 3/4·(1+S₂/S₁) = {siegelM1.contradiction_limit_ratio.toFixed(4)}</div>
-                  <div>Primes χ(p) = -1 verified: {siegelM1.admissible_primes_checked.slice(0, 6).join(', ')}...</div>
+                  <div>Siegel m = 1: 3/4·(1+S₂/S₁) = {siegelM1.contradiction_limit_ratio.toFixed(4)}</div>
+                  <div>Curve Stepanov: m·|S_+| = {data.stepanov_root_cost.curve_product_m_s} ≤ deg(Φ) = {data.stepanov_root_cost.poly_degree}</div>
+                  <div>Local-ring stepanov_count: E ≤ ⌊deg(Φ)/q⌋ = {data.stepanov_root_cost.local_ring_max_order_e} (q = {data.stepanov_root_cost.field_size_q})</div>
                 </div>
               </div>
             )}

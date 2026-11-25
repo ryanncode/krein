@@ -86,6 +86,23 @@ export interface EigenvalueSummary {
   target_sqrt_p: number;
 }
 
+export interface CompleteGraphComparison {
+  k: number;
+  q: number;
+  n_path: number;
+  n_complete: number;
+  q_times_n_path: number;
+  q_times_n_complete: number;
+  r_path: number;
+  r_complete: number;
+  parseval_ratio_path: number;
+  parseval_ratio_complete: number;
+  eval_ops_path: number;
+  eval_ops_complete: number;
+  gauss_order: number;
+  normalized_gauss_abs: number;
+}
+
 export interface PathQuadricWasmPayload {
   fixture: CurveFixture;
   q: number;
@@ -96,6 +113,8 @@ export interface PathQuadricWasmPayload {
   transfer_h_label: string;
   transfer_steps: TransferStepTelemetry[];
   points: PathQuadricPointDto[];
+  complete_vs_path: CompleteGraphComparison[];
+  weil_1d_fourier_residual: number;
   dp_skipped_reason: string | null;
 }
 
@@ -190,6 +209,16 @@ export interface BinomialComparisonRow {
   factorial_defined: boolean;
 }
 
+export interface StepanovRootCostReport {
+  field_size_q: number;
+  curve_subset_size: number;
+  curve_multiplicity_m: number;
+  poly_degree: number;
+  curve_product_m_s: number;
+  local_ring_max_order_e: number;
+  local_ring_inequality_holds: boolean;
+}
+
 export interface StepanovWasmPayload {
   fixture: CurveFixture;
   q: number;
@@ -199,6 +228,7 @@ export interface StepanovWasmPayload {
   wedge_sweep: FeasibilityWedgeSweep;
   classical_vs_lucas: BinomialComparisonRow[];
   siegel_baseline: SiegelDeterminantContrastReport;
+  stepanov_root_cost: StepanovRootCostReport;
 }
 
 export interface ThetaStepSpectrum {
@@ -266,12 +296,39 @@ export interface SiegelDeterminantContrastReport {
   beats_one_contradiction_threshold: boolean;
 }
 
+export interface FiniteOrthogonalDualPairReport {
+  prime: number;
+  o_v_order: number;
+  space_cardinality: number;
+  o_v_equivariance_residual: number;
+  gram_hermitian_residual: number;
+  gram_rank: number;
+  gram_min_nonzero_eig: number;
+  gram_max_eig: number;
+  gram_nonzero_det: number;
+  forces_curve_multiplicity_two: boolean;
+  mathematical_boundary_note: string;
+}
+
+export interface WindowPositivityReport {
+  grid_t: number;
+  scale_x: number;
+  window_points: number;
+  weighted_average_bound: number;
+  witness_u: number;
+  witness_sub_val: number;
+  target_exp_neg_t: number;
+  witness_found: boolean;
+}
+
 export interface FiniteThetaWasmPayload {
   theta_chain: ThetaLiftChainReport;
   cm_inert: CmInertPrimeDiagnostic;
   cm_progression: CmOrderProgressionRow[];
   ranks_params: RanksParamsSnapshot;
   siegel_contrast: SiegelDeterminantContrastReport;
+  orthogonal_dual_pair: FiniteOrthogonalDualPairReport;
+  window_positivity: WindowPositivityReport;
 }
 
 export interface LeanTheoremEntry {

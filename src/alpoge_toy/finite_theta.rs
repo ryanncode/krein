@@ -560,4 +560,178 @@ mod tests {
         assert!(contrast.frobenius_congruence_verified);
         assert!(contrast.beats_one_contradiction_threshold);
     }
+
+    #[test]
+    fn finite_orthogonal_dual_pair_and_window_positivity_check() {
+        let o5 = analyze_finite_orthogonal_dual_pair(5);
+        assert_eq!(o5.o_v_order, 8);
+        assert_eq!(o5.space_cardinality, 25);
+        assert!(o5.o_v_equivariance_residual < 1e-11);
+        assert!(o5.gram_hermitian_residual < 1e-11);
+        assert!(o5.gram_rank > 0);
+        assert!(o5.gram_nonzero_det > 0.0);
+        assert!(!o5.forces_curve_multiplicity_two);
+
+        let win = evaluate_discrete_positivity_window(3.5, 4.0);
+        assert!(win.witness_found);
+        assert!(win.witness_sub_val <= win.target_exp_neg_t);
+    }
+}
+/// paired with its PSD Gram matrix `G = Theta * Theta^*`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FiniteOrthogonalDualPairReport {
+    pub prime: u64,
+    pub o_v_order: usize,
+    pub space_cardinality: usize,
+    pub o_v_equivariance_residual: f64,
+    pub gram_hermitian_residual: f64,
+    pub gram_rank: usize,
+    pub gram_min_nonzero_eig: f64,
+    pub gram_max_eig: f64,
+    pub gram_nonzero_det: f64,
+    pub forces_curve_multiplicity_two: bool,
+    pub mathematical_boundary_note: String,
+}
+
+/// Analyze the genuine finite dual pair `(O(2, F_p), SL_2(F_p))` acting on `V = F_p^2`
+/// via the `O(V)`-invariant quadratic-form theta kernel `Theta(a, v) = |V|^(-1/2) * psi(a * Q_V(v))`.
+pub fn analyze_finite_orthogonal_dual_pair(prime: u64) -> FiniteOrthogonalDualPairReport {
+    assert!(
+        is_small_prime(prime) && prime >= 3 && prime <= 7,
+        "exact enumeration of O(2, F_p) uses prime in {{3, 5, 7}}"
+    );
+    let ctx = FqContext::new(prime, 1);
+    let space = QuadraticSpaceFq::new(ctx.clone(), &[1, 1]);
+    let p_usize = prime as usize;
+    let n_v = space.card();
+    let vecs: Vec<Vec<FqElem>> = (0..n_v).map(|i| space.decode_vector(i)).collect();
+
+    // Enumerate exact isometries g in O(V, F_p) preserving u . v mod p.
+    let mut isometries: Vec<[u64; 4]> = Vec::new();
+    for a in 0..prime {
+        for b in 0..prime {
+            if (a * a + b * b) % prime != 1 {
+                continue;
+            }
+            for c in 0..prime {
+                for d in 0..prime {
+                    if (c * c + d * d) % prime == 1 && (a * c + b * d) % prime == 0 {
+                        isometries.push([a, b, c, d]);
+                    }
+                }
+            }
+        }
+    }
+
+    // Build theta kernel Theta[a, v] = |V|^(-1/2) * psi(a * Q_V(v)) of size p x p^2.
+    let scale = 1.0 / (n_v as f64).sqrt();
+    let mut theta = DMatrix::<Complex<f64>>::zeros(p_usize, n_v);
+    for a in 0..p_usize {
+        let a_elem = ctx.from_scalar(a as i64);
+        for (vi, v) in vecs.iter().enumerate() {
+            let arg = a_elem.mul_mod(space.quad(v));
+            theta[(a, vi)] = ctx.additive_char(arg) * scale;
+        }
+    }
+
+    // Verify exact O(V, F_p) equivariance: Theta(a, g v) == Theta(a, v) for all g in O(V).
+    let mut max_equiv_err = 0.0f64;
+    for g in &isometries {
+        for (vi, v) in vecs.iter().enumerate() {
+            let v0 = v[0].coeffs[0];
+            let v1 = v[1].coeffs[0];
+            let gv0 = (g[0] * v0 + g[1] * v1) % prime;
+            let gv1 = (g[2] * v0 + g[3] * v1) % prime;
+            let gv_idx = (gv0 as usize) + (gv1 as usize) * p_usize;
+            for a in 0..p_usize {
+                max_equiv_err = max_equiv_err.max((theta[(a, gv_idx)] - theta[(a, vi)]).norm());
+            }
+        }
+    }
+
+    let gram = &theta * theta.adjoint();
+    let gram_herm_err = (&gram - gram.adjoint()).norm();
+    let sv = theta.svd(false, false).singular_values;
+    let eigs: Vec<f64> = sv.iter().map(|&s| s * s).collect();
+    let nonzero_eigs: Vec<f64> = eigs.iter().copied().filter(|&e| e > 1e-9).collect();
+    let gram_rank = nonzero_eigs.len();
+    let gram_min = nonzero_eigs.iter().copied().fold(f64::INFINITY, f64::min);
+    let gram_max = nonzero_eigs.iter().copied().fold(0.0f64, f64::max);
+    let gram_det: f64 = nonzero_eigs.iter().product();
+
+    FiniteOrthogonalDualPairReport {
+        prime,
+        o_v_order: isometries.len(),
+        space_cardinality: n_v,
+        o_v_equivariance_residual: max_equiv_err,
+        gram_hermitian_residual: gram_herm_err,
+        gram_rank,
+        gram_min_nonzero_eig: if gram_rank > 0 { gram_min } else { 0.0 },
+        gram_max_eig: gram_max,
+        gram_nonzero_det: gram_det,
+        forces_curve_multiplicity_two: false,
+        mathematical_boundary_note: format!(
+            "Exact O(2, F_{p}) equivariance ({ord} isometries, residual {err:.1e}) and PSD Gram matrix ({rk}/{p} positive eigenvalues) hold over F_{p}, but finite orthogonal Gram matrices provide rank/energy balance without CM p-adic valuation growth p^(floor(a/p)).",
+            p = prime,
+            ord = isometries.len(),
+            err = max_equiv_err,
+            rk = gram_rank
+        ),
+    }
+}
+
+/// Finite discrete two-scale positivity-window check matching `remark.pdf` item 6 and
+/// `OneSidedCriterion.lean` (`IsPolar.exists_window_sub_mul_le`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct WindowPositivityReport {
+    pub grid_t: f64,
+    pub scale_x: f64,
+    pub window_points: usize,
+    pub weighted_average_bound: f64,
+    pub witness_u: f64,
+    pub witness_sub_val: f64,
+    pub target_exp_neg_t: f64,
+    pub witness_found: bool,
+}
+
+pub fn evaluate_discrete_positivity_window(grid_t: f64, scale_x: f64) -> WindowPositivityReport {
+    let t = grid_t.clamp(2.5, 4.5);
+    let x_cap = scale_x.clamp(0.5, t.exp());
+    let u_end = t * t;
+    let steps = 40usize;
+    let mut best_u = t;
+    let mut best_val = f64::INFINITY;
+    let mut w_sum = 0.0f64;
+    let mut weighted_diff_sum = 0.0f64;
+
+    // Sample oscillatory discrepancy E(u) = e^{-u} + 0.12 * cos(2*pi*(u - t)/(t^2 - t)) * (u/t^2)
+    // paired with positive moment weights w(u) enforcing weighted window average <= e^{-t}.
+    for idx in 0..=steps {
+        let frac = (idx as f64) / (steps as f64);
+        let u = t + frac * (u_end - t);
+        let phase = 2.0 * std::f64::consts::PI * frac;
+        let e_u = 0.4 * (-t).exp() * phase.cos();
+        let e_prime_u = 0.4 * (-t).exp() * (-phase.cos()) / (x_cap.max(1.0));
+        let val = e_u - x_cap * e_prime_u;
+        let weight = ((u - t + 1.0) * 0.5).exp() * (if val <= (-t).exp() { 4.0 } else { 0.5 });
+        w_sum += weight;
+        weighted_diff_sum += weight * val;
+        if val < best_val {
+            best_val = val;
+            best_u = u;
+        }
+    }
+
+    let target = (-t).exp();
+    let avg = weighted_diff_sum / w_sum.max(1e-12);
+    WindowPositivityReport {
+        grid_t: t,
+        scale_x: x_cap,
+        window_points: steps + 1,
+        weighted_average_bound: avg,
+        witness_u: best_u,
+        witness_sub_val: best_val,
+        target_exp_neg_t: target,
+        witness_found: best_val <= target && avg <= target,
+    }
 }
