@@ -11,8 +11,8 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly run_compute_wasm: (a: number, b: number, c: number, d: number, e: number, f: any) => any;
     readonly run_zero_resonance_wasm: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly wasm_bindgen__convert__closures_____invoke__h0c0528f7dd67190b: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen__convert__closures_____invoke__h174f83404c727901: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen__convert__closures_____invoke__h6d88c33cb9854d57: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen__convert__closures_____invoke__h614e2c42420373d2: (a: number, b: number, c: any, d: any) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;

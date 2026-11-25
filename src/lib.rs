@@ -3,6 +3,8 @@ use serde::Serialize;
 use num_complex::Complex;
 use nalgebra::DMatrix;
 
+pub mod alpoge_toy;
+
 #[derive(Serialize)]
 pub struct GUEDataPoint {
     pub level: u32,
