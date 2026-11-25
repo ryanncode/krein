@@ -68,6 +68,8 @@ export function PathQuadricPanel({
   const maxResidual = data && data.points.length > 0
     ? Math.max(...data.points.map((pt) => pt.identity_residual))
     : null;
+  const overshootsSqrt = data ? Math.abs(data.trace_m) > Math.sqrt(data.q) : false;
+  const hasOppositeSigns = data ? data.points.some((pt) => pt.numerical_signs_opposite) : false;
 
   const convergenceData = data?.points.map((pt) => ({
     k: pt.k,
@@ -112,6 +114,7 @@ export function PathQuadricPanel({
                 </option>
               ))}
             </select>
+            <span style={{ fontSize: '11px', color: '#9ca3af' }}>Try p=19 for overshoot, p=29 for sign flip</span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
@@ -126,6 +129,7 @@ export function PathQuadricPanel({
               <option value={2}>n = 2 (quadratic F_p²)</option>
               <option value={3}>n = 3 (cubic F_p³)</option>
             </select>
+            <span style={{ fontSize: '11px', color: '#9ca3af' }}>Climb n to outlast single-prime noise</span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
@@ -139,8 +143,20 @@ export function PathQuadricPanel({
               onChange={(e) => onChangeKMax(Math.max(2, Math.min(10, Number(e.target.value) || 8)))}
               style={{ ...toyStyles.input, width: '90px' }}
             />
+            <span style={{ fontSize: '11px', color: '#9ca3af' }}>Higher k squeezes bound → √q</span>
           </div>
         </div>
+
+        {data && (
+          <div style={{ marginTop: '0.9rem', padding: '0.65rem 0.85rem', borderRadius: '6px', background: '#1e1e24', borderLeft: `3px solid ${overshootsSqrt || hasOppositeSigns ? '#f59e0b' : '#10b981'}`, fontSize: '12px', color: '#e2e8f0', lineHeight: 1.5 }}>
+            <strong>Live Takeaway: </strong>
+            {overshootsSqrt
+              ? `Single-prime mirage caught! Trace M = ${data.trace_m} exceeds √${data.q} ≈ ${Math.sqrt(data.q).toFixed(2)}, yet the Extension Tower chart confirms |M_n|/√q^n never breaks the 2·√q^n ceiling across n = 1…6.`
+              : hasOppositeSigns
+              ? `Sign-flip warning: geometric qN_k and zero-mode M^k flip to opposite numerical signs at finite n = ${extensionDegree}. Only tower growth n = 1, 2, 3… prevents inverse-root poles from canceling.`
+              : `Clean match on ${data.fixture.label}: algebraic geometry (qN_k) equals Fourier energy (M^k + R_k) to ${maxResidual !== null ? maxResidual.toExponential(1) : 'exact precision'}, and larger k drives the remainder bound toward √q.`}
+          </div>
+        )}
       </section>
 
       {error && (

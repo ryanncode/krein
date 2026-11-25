@@ -7,8 +7,11 @@ export function LeanCertificateViewer() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       <section style={{ ...toyStyles.card, borderColor: '#38bdf8' }}>
         <h2 style={{ ...toyStyles.sectionTitle, color: '#38bdf8' }}>
-          Epistemic Boundary: Lean-Verified Core vs. External Algebraic Geometry
+          What Is Machine-Proved vs. Assumed From the Literature
         </h2>
+        <p style={{ margin: '0 0 0.85rem 0', fontSize: '13px', color: '#cbd5e1', lineHeight: 1.55 }}>
+          Lean 4 checks every algebraic and finite-sum identity below under its three standard axioms (<code style={toyStyles.codeChip}>propext, Classical.choice, Quot.sound</code>) with zero unproved gaps (<code style={toyStyles.codeChip}>sorry</code>). For clarity, the global algebraic-geometry black box from Deligne (1974) stays on the right so you can see exactly where elementary proof checking hands off to external cohomology.
+        </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '0.9rem', fontSize: '13px', color: '#d4d4d8', lineHeight: 1.6 }}>
           <div style={{ ...toyStyles.panel, borderColor: '#10b981' }}>
             <div style={{ color: '#34d399', fontWeight: 700, marginBottom: '0.35rem' }}>Proved Inside Lean 4 (AlpogeToy)</div>

@@ -69,104 +69,16 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       <section style={toyStyles.card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
           <h2 style={{ ...toyStyles.sectionTitle, margin: 0 }}>
             Finite Weil Seesaw Duality &amp; Characteristic-Zero Bridges
           </h2>
           {loading && <span style={{ fontSize: '12px', color: '#38bdf8', fontFamily: 'monospace' }}>Computing SVD &amp; seesaw checks...</span>}
         </div>
 
-        <p style={{ margin: '0 0 1rem 0', color: '#d4d4d8', fontSize: '13px', lineHeight: 1.6 }}>
-          Realizes André Weil&apos;s 1964 finite unitary operators and Kudla&apos;s seesaw identity <InlineMath math="\langle \Theta_\phi(f_1'), f_2 \rangle = \langle f_1', \Theta_\phi(f_2) \rangle" /> over <InlineMath math="\mathbb{F}_q" />, alongside Katz&apos;s <InlineMath math="p" />-nilpotent CM derivations (<InlineMath math="D^p = A(E, \omega) D" />), unitary signature invariants, and biquadratic Siegel-zero congruences.
+        <p style={{ margin: 0, color: '#d4d4d8', fontSize: '13px', lineHeight: 1.6 }}>
+          Each experiment below places its own controls right inside its card: compare exact finite-field Weil seesaw symmetry and <InlineMath math="O(2,\mathbb{F}_p)" /> Gram positivity (left) against Katz&apos;s <InlineMath math="p" />-nilpotent CM curve derivations (right) and the discrete positivity window / OpenAI Siegel contrast (bottom) showing why moving from <InlineMath math="\mathbb{F}_q" /> to <InlineMath math="\mathbb{Z}" /> demands characteristic-zero machinery.
         </p>
-
-        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-            <label htmlFor="th-prime" style={toyStyles.label}>Weil Field Prime</label>
-            <select
-              id="th-prime"
-              value={config.prime}
-              onChange={(e) => update({ prime: Number(e.target.value), extensionDegree: 1 })}
-              style={toyStyles.input}
-            >
-              <option value={3}>p = 3 (F₃)</option>
-              <option value={5}>p = 5 (F₅)</option>
-              <option value={7}>p = 7 (F₇)</option>
-            </select>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-            <label htmlFor="th-chain" style={toyStyles.label}>Space Dimension Chain</label>
-            <select
-              id="th-chain"
-              value={JSON.stringify(config.dimensions)}
-              onChange={(e) => update({ dimensions: JSON.parse(e.target.value) as number[] })}
-              style={toyStyles.input}
-            >
-              {CHAIN_PRESETS.map((cp) => (
-                <option key={cp.label} value={JSON.stringify(cp.dims)}>{cp.label}</option>
-              ))}
-            </select>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-            <label htmlFor="th-cm-prime" style={toyStyles.label}>Inert CM Prime p</label>
-            <select
-              id="th-cm-prime"
-              value={config.cmPrime}
-              onChange={(e) => update({ cmPrime: Number(e.target.value) })}
-              style={toyStyles.input}
-            >
-              {[3, 5, 7, 11, 13].map((p) => (
-                <option key={p} value={p}>p = {p}</option>
-              ))}
-            </select>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-            <label htmlFor="th-cm-a" style={toyStyles.label}>Derivative Order a</label>
-            <input
-              id="th-cm-a"
-              type="number"
-              min={1}
-              max={5000}
-              value={config.cmOrderA}
-              onChange={(e) => update({ cmOrderA: Math.max(1, Math.min(5000, Number(e.target.value) || 100)) })}
-              style={{ ...toyStyles.input, width: '90px' }}
-            />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-            <label htmlFor="th-kmt" style={toyStyles.label}>Unitary Params (k, m, t)</label>
-            <select
-              id="th-kmt"
-              value={`${config.paramsK},${config.paramsM},${config.paramsT}`}
-              onChange={(e) => {
-                const [k, m, t] = e.target.value.split(',').map(Number);
-                update({ paramsK: k, paramsM: m, paramsT: t });
-              }}
-              style={toyStyles.input}
-            >
-              <option value="10,4,21">(10, 4, 21) → (98, 97)</option>
-              <option value="12,4,25">(12, 4, 25) → (116, 115)</option>
-              <option value="14,6,31">(14, 6, 31) → (206, 205)</option>
-            </select>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-            <label htmlFor="th-siegel-d" style={toyStyles.label}>Siegel Field Q(√d, √2)</label>
-            <select
-              id="th-siegel-d"
-              value={config.siegelD}
-              onChange={(e) => update({ siegelD: Number(e.target.value) })}
-              style={toyStyles.input}
-            >
-              <option value={-7}>d = -7</option>
-              <option value={-11}>d = -11</option>
-              <option value={-15}>d = -15</option>
-            </select>
-          </div>
-        </div>
       </section>
 
       {error && (
@@ -214,7 +126,33 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.25rem' }}>
             <div style={toyStyles.card}>
-              <h3 style={toyStyles.sectionTitle}>Iterated Theta Chain SVD &amp; Seesaw</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                <h3 style={{ ...toyStyles.sectionTitle, margin: 0 }}>Iterated Theta Chain SVD &amp; Seesaw</h3>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <select
+                    aria-label="Weil Field Prime"
+                    id="th-prime"
+                    value={config.prime}
+                    onChange={(e) => update({ prime: Number(e.target.value), extensionDegree: 1 })}
+                    style={{ ...toyStyles.input, fontSize: '11px', padding: '0.25rem 0.45rem' }}
+                  >
+                    <option value={3}>p = 3 (F₃)</option>
+                    <option value={5}>p = 5 (F₅)</option>
+                    <option value={7}>p = 7 (F₇)</option>
+                  </select>
+                  <select
+                    aria-label="Space Dimension Chain"
+                    id="th-chain"
+                    value={JSON.stringify(config.dimensions)}
+                    onChange={(e) => update({ dimensions: JSON.parse(e.target.value) as number[] })}
+                    style={{ ...toyStyles.input, fontSize: '11px', padding: '0.25rem 0.45rem' }}
+                  >
+                    {CHAIN_PRESETS.map((cp) => (
+                      <option key={cp.label} value={JSON.stringify(cp.dims)}>{cp.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
               <div style={{ width: '100%', height: '240px', marginBottom: '0.75rem' }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={svChartData} margin={{ top: 10, right: 20, bottom: 10, left: 0 }}>
@@ -251,7 +189,33 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
             </div>
 
             <div style={toyStyles.card}>
-              <h3 style={toyStyles.sectionTitle}>Katz p-Adic CM Derivation: Ordinary vs. Supersingular</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                <h3 style={{ ...toyStyles.sectionTitle, margin: 0 }}>Katz p-Adic CM Derivation: Ordinary vs. Supersingular</h3>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <select
+                    aria-label="Inert CM Prime p"
+                    id="th-cm-prime"
+                    value={config.cmPrime}
+                    onChange={(e) => update({ cmPrime: Number(e.target.value) })}
+                    style={{ ...toyStyles.input, fontSize: '11px', padding: '0.25rem 0.45rem' }}
+                  >
+                    {[3, 5, 7, 11, 13].map((p) => (
+                      <option key={p} value={p}>CM p = {p}</option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label="Derivative Order a"
+                    id="th-cm-a"
+                    type="number"
+                    min={1}
+                    max={5000}
+                    value={config.cmOrderA}
+                    onChange={(e) => update({ cmOrderA: Math.max(1, Math.min(5000, Number(e.target.value) || 100)) })}
+                    style={{ ...toyStyles.input, width: '75px', fontSize: '11px', padding: '0.25rem 0.45rem' }}
+                    title="Derivative order a"
+                  />
+                </div>
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginBottom: '0.75rem', fontSize: '12px' }}>
                 <div style={{ ...toyStyles.panel, borderColor: '#4b5563' }}>
                   <div style={{ color: '#9ca3af', fontWeight: 700, marginBottom: '0.25rem' }}>Ordinary Reduction (A = 1)</div>
@@ -283,7 +247,36 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
           </div>
 
           <div style={toyStyles.card}>
-            <h3 style={toyStyles.sectionTitle}>Structural Transitions, Finite <InlineMath math="O(2,\mathbb{F}_p)" /> Gram Matrix &amp; Window Positivity</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
+              <h3 style={{ ...toyStyles.sectionTitle, margin: 0 }}>Structural Transitions, Finite <InlineMath math="O(2,\mathbb{F}_p)" /> Gram Matrix &amp; Window Positivity</h3>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <select
+                  aria-label="Unitary Params (k, m, t)"
+                  id="th-kmt"
+                  value={`${config.paramsK},${config.paramsM},${config.paramsT}`}
+                  onChange={(e) => {
+                    const [k, m, t] = e.target.value.split(',').map(Number);
+                    update({ paramsK: k, paramsM: m, paramsT: t });
+                  }}
+                  style={{ ...toyStyles.input, fontSize: '11px', padding: '0.25rem 0.45rem' }}
+                >
+                  <option value="10,4,21">Params (10,4,21) → 98 vs 97</option>
+                  <option value="12,4,25">Params (12,4,25) → 116 vs 115</option>
+                  <option value="14,6,31">Params (14,6,31) → 206 vs 205</option>
+                </select>
+                <select
+                  aria-label="Siegel Field Q(√d, √2)"
+                  id="th-siegel-d"
+                  value={config.siegelD}
+                  onChange={(e) => update({ siegelD: Number(e.target.value) })}
+                  style={{ ...toyStyles.input, fontSize: '11px', padding: '0.25rem 0.45rem' }}
+                >
+                  <option value={-7}>Siegel d = -7</option>
+                  <option value={-11}>Siegel d = -11</option>
+                  <option value={-15}>Siegel d = -15</option>
+                </select>
+              </div>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem', fontSize: '12px', color: '#d4d4d8', lineHeight: 1.55, marginBottom: '0.75rem' }}>
               <div style={{ ...toyStyles.panel, borderColor: '#a78bfa' }}>
                 <div style={{ color: '#a78bfa', fontWeight: 700, marginBottom: '0.25rem' }}>

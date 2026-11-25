@@ -185,18 +185,32 @@ export function FeasibilityWedgePlot({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
             <label htmlFor="st-a" style={toyStyles.label}>x-Degree (A)</label>
             <input id="st-a" type="number" min={1} max={40} value={degreeA} onChange={(e) => onChangeDegreeA(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '75px' }} />
+            <span style={{ fontSize: '10px', color: '#9ca3af' }}>Degree budget</span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
             <label htmlFor="st-b" style={toyStyles.label}>Frobenius Blocks (B)</label>
             <input id="st-b" type="number" min={1} max={12} value={blocksB} onChange={(e) => onChangeBlocksB(Math.max(1, Math.min(12, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '75px' }} />
+            <span style={{ fontSize: '10px', color: '#9ca3af' }}>x^(p·j) terms</span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
             <label htmlFor="st-m" style={toyStyles.label}>Multiplicity (m)</label>
             <input id="st-m" type="number" min={1} max={24} value={multiplicityM} onChange={(e) => onChangeMultiplicityM(Math.max(1, Math.min(24, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '75px' }} />
+            <span style={{ fontSize: '10px', color: '#9ca3af' }}>Zeros per point</span>
           </div>
         </div>
+
+        {data && (
+          <div style={{ marginTop: '0.9rem', padding: '0.65rem 0.85rem', borderRadius: '6px', background: '#1e1e24', borderLeft: `3px solid ${data.hasse_report.crossed_characteristic_p ? '#38bdf8' : data.hasse_report.phi_nonzero_verified ? '#10b981' : '#f59e0b'}`, fontSize: '12px', color: '#e2e8f0', lineHeight: 1.5 }}>
+            <strong>Live Takeaway: </strong>
+            {data.hasse_report.crossed_characteristic_p
+              ? `Multiplicity m = ${multiplicityM} crossed prime characteristic p = ${data.fixture.prime}! Standard 1/k! calculus breaks (see red k = p row below), while Lucas hyperderivatives still prove a valid degree-${data.hasse_report.poly_degree} bound N_q ≤ ${data.hasse_report.bound_n_q.toFixed(1)}.`
+              : data.hasse_report.phi_nonzero_verified
+              ? `Valid auxiliary polynomial found (deg ${data.hasse_report.poly_degree}), proving N_q ≤ ${data.hasse_report.bound_n_q.toFixed(1)} vs trivial ${data.hasse_report.trivial_bound_n_q.toFixed(0)}. Tip: click any cyan cell in the heatmap below to cross m ≥ p, or click emerald cells near m*.`
+              : `Insufficient degree budget at (A=${degreeA}, B=${blocksB}, m=${multiplicityM}): constraint equations outnumber unknowns. Increase A/B or click any green/cyan tile in the heatmap below.`}
+          </div>
+        )}
       </section>
 
       {error && (

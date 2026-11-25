@@ -36,8 +36,33 @@ const codeStyle = {
   fontSize: '12px'
 }
 
+function getInitialTab(): 'traversal' | 'resonance' | 'alpoge_toy' | 'theory' {
+  if (typeof window === 'undefined') return 'traversal';
+  const params = new URLSearchParams(window.location.search);
+  const qTab = params.get('tab');
+  if (qTab === 'traversal' || qTab === 'resonance' || qTab === 'alpoge_toy' || qTab === 'theory') {
+    return qTab;
+  }
+  if (window.location.hash === '#alpoge_toy' || params.has('preset') || params.has('subtab')) {
+    return 'alpoge_toy';
+  }
+  return 'traversal';
+}
+
 function App() {
-  const [activeTab, setActiveTab] = useState<'traversal' | 'resonance' | 'alpoge_toy' | 'theory'>('traversal')
+  const [activeTab, setActiveTab] = useState<'traversal' | 'resonance' | 'alpoge_toy' | 'theory'>(getInitialTab)
+  const selectTab = (next: 'traversal' | 'resonance' | 'alpoge_toy' | 'theory') => {
+    setActiveTab(next);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', next);
+      if (next !== 'alpoge_toy') {
+        url.searchParams.delete('subtab');
+        url.searchParams.delete('preset');
+      }
+      window.history.replaceState({}, '', url.toString());
+    }
+  };
   const [startVal, setStartVal] = useState('27720000')
   const [maxSteps, setMaxSteps] = useState(20)
   const [result, setResult] = useState<GUEDataPoint[] | null>(null)
@@ -348,7 +373,7 @@ function App() {
       {/* Mode Navigation Tabs */}
       <nav style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem', borderBottom: '1px solid #3f3f46', paddingBottom: '0.75rem' }}>
         <button
-          onClick={() => setActiveTab('traversal')}
+          onClick={() => selectTab('traversal')}
           style={{
             padding: '0.6rem 1.25rem',
             background: activeTab === 'traversal' ? '#38bdf8' : '#27272a',
@@ -364,7 +389,7 @@ function App() {
           Slice Operator &amp; Spacing
         </button>
         <button
-          onClick={() => setActiveTab('resonance')}
+          onClick={() => selectTab('resonance')}
           style={{
             padding: '0.6rem 1.25rem',
             background: activeTab === 'resonance' ? '#38bdf8' : '#27272a',
@@ -380,7 +405,7 @@ function App() {
           Weil Explicit Formula
         </button>
         <button
-          onClick={() => setActiveTab('alpoge_toy')}
+          onClick={() => selectTab('alpoge_toy')}
           style={{
             padding: '0.6rem 1.25rem',
             background: activeTab === 'alpoge_toy' ? '#38bdf8' : '#27272a',
@@ -396,7 +421,7 @@ function App() {
           Alpöge Toy
         </button>
         <button
-          onClick={() => setActiveTab('theory')}
+          onClick={() => selectTab('theory')}
           style={{
             padding: '0.6rem 1.25rem',
             background: activeTab === 'theory' ? '#38bdf8' : '#27272a',

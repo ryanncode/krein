@@ -359,7 +359,9 @@ export interface ToyPreset {
   id: string;
   label: string;
   shortTag: string;
+  hookTitle: string;
   description: string;
+  whatToWatch: string;
   subTab: ToySubTab;
   fixtureId: string;
   extensionDegree: number;
