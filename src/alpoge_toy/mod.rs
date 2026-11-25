@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+pub mod certificates;
 pub mod curves;
 pub mod field;
+pub mod multiplicity_solver;
 pub mod path_quadric;
 
 /// Canonical engine options along the three orthogonal axes of the Alpoge toy setting
