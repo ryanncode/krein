@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+pub mod curves;
+pub mod field;
+pub mod path_quadric;
+
 /// Canonical engine options along the three orthogonal axes of the Alpoge toy setting
 /// reconstruction (`remark.pdf` pp. 2-3, fn. 3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
