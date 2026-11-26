@@ -12,7 +12,7 @@ import {
 } from 'recharts';
 import { metricCardStyle, toyStyles } from './styles';
 import type { FiniteThetaWasmPayload, ToyPreset } from './types';
-import { runFiniteTheta } from './wasmClient';
+import { peekFiniteTheta, runFiniteTheta } from './wasmClient';
 
 type ThetaConfig = NonNullable<ToyPreset['thetaConfig']>;
 
@@ -28,12 +28,19 @@ const CHAIN_PRESETS: { label: string; dims: number[] }[] = [
 ];
 
 export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelProps) {
-  const [data, setData] = useState<FiniteThetaWasmPayload | null>(null);
+  const [data, setData] = useState<FiniteThetaWasmPayload | null>(() => peekFiniteTheta(config));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const cached = peekFiniteTheta(config);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     setLoading(true);
     setError(null);
     runFiniteTheta(config)
@@ -51,38 +58,39 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
     };
   }, [config]);
 
-  const cmChartData = data?.cm_progression.map((row) => ({
-    order: row.derivative_order_a,
-    exact: row.exact_discrete_exponent,
-    asymptotic: Number(row.asymptotic_series.toFixed(2)),
-  })) ?? [];
+  const cmChartData =
+    data?.cm_progression.map((row) => ({
+      order: row.derivative_order_a,
+      exact: row.exact_discrete_exponent,
+      asymptotic: Number(row.asymptotic_series.toFixed(2)),
+    })) ?? [];
 
-  const svChartData = data?.theta_chain.steps.map((st) => ({
-    step: `Step ${st.step_index} (dim ${st.target_dim})`,
-    topSv: Number(st.top_singular_value.toFixed(4)),
-    bottomSv: Number(st.bottom_singular_value.toFixed(4)),
-    rank: st.effective_rank,
-  })) ?? [];
+  const svChartData =
+    data?.theta_chain.steps.map((st) => ({
+      step: `Step ${st.step_index} (dim ${st.target_dim})`,
+      topSv: Number(st.top_singular_value.toFixed(4)),
+      bottomSv: Number(st.bottom_singular_value.toFixed(4)),
+      rank: st.effective_rank,
+    })) ?? [];
 
   const update = (patch: Partial<ThetaConfig>) => onChangeConfig({ ...config, ...patch });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <section style={toyStyles.card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
-          <h2 style={{ ...toyStyles.sectionTitle, margin: 0 }}>
-            Finite Weil Seesaw Duality &amp; Characteristic-Zero Bridges
-          </h2>
-          {loading && <span style={{ fontSize: '12px', color: '#38bdf8', fontFamily: 'monospace' }}>Computing SVD &amp; seesaw checks...</span>}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <h3 style={{ ...toyStyles.sectionTitle, margin: 0 }}>
+            Finite Weil Dual Pairs &amp; Where Integers Diverge
+          </h3>
+          {loading && <span style={{ fontSize: '12px', color: '#38bdf8', fontFamily: 'monospace' }}>Computing SVD &amp; adjoint checks...</span>}
         </div>
-
-        <p style={{ margin: 0, color: '#d4d4d8', fontSize: '13px', lineHeight: 1.6 }}>
-          Each experiment below places its own controls right inside its card: compare exact finite-field Weil seesaw symmetry and <InlineMath math="O(2,\mathbb{F}_p)" /> Gram positivity (left) against Katz&apos;s <InlineMath math="p" />-nilpotent CM curve derivations (right) and the discrete positivity window / OpenAI Siegel contrast (bottom) showing why moving from <InlineMath math="\mathbb{F}_q" /> to <InlineMath math="\mathbb{Z}" /> demands characteristic-zero machinery.
+        <p style={{ margin: '0.35rem 0 0 0', color: '#9ca3af', fontSize: '13px', lineHeight: 1.5 }}>
+          Compares finite-field theta lifts and <InlineMath math="O(2,\mathbb{F}_p)" /> Gram positivity against the p-adic CM derivations and positivity windows required over <InlineMath math="\mathbb{Z}" />.
         </p>
       </section>
 
       {error && (
-        <div style={{ padding: '0.9rem 1rem', background: '#450a0a', color: '#fca5a5', border: '1px solid #7f1d1d', borderRadius: '6px', fontSize: '13px' }}>
+        <div style={{ padding: '0.85rem 1rem', background: '#450a0a', color: '#fca5a5', border: '1px solid #7f1d1d', borderRadius: '6px', fontSize: '13px' }}>
           {error}
         </div>
       )}
@@ -91,21 +99,21 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
         <>
           <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
             <div style={metricCardStyle('#10b981')}>
-              <div style={toyStyles.label}>Weil Unitarity Error</div>
+              <div style={toyStyles.label}>Weil Unitarity Residual</div>
               <div style={{ fontSize: '19px', fontWeight: 700, fontFamily: 'monospace', color: '#34d399', marginTop: '0.2rem' }}>
                 {data.theta_chain.weil_unitarity_residual.toExponential(2)}
               </div>
               <div style={{ fontSize: '11px', color: '#9ca3af' }}>Fourier + chirp on C[V(F_q)]</div>
             </div>
             <div style={metricCardStyle('#10b981')}>
-              <div style={toyStyles.label}>Composite Seesaw Error</div>
+              <div style={toyStyles.label}>Adjoint Identity Error</div>
               <div style={{ fontSize: '19px', fontWeight: 700, fontFamily: 'monospace', color: '#34d399', marginTop: '0.2rem' }}>
                 {data.theta_chain.composite_seesaw_error.toExponential(2)}
               </div>
               <div style={{ fontSize: '11px', color: '#9ca3af' }}>Effective rank: {data.theta_chain.composite_effective_rank}</div>
             </div>
             <div style={metricCardStyle('#38bdf8')}>
-              <div style={toyStyles.label}>CM Inert Exponent (p={data.cm_inert.prime})</div>
+              <div style={toyStyles.label}>p-Adic CM Exponent (p={data.cm_inert.prime})</div>
               <div style={{ fontSize: '19px', fontWeight: 700, fontFamily: 'monospace', color: '#38bdf8', marginTop: '0.2rem' }}>
                 p^{data.cm_inert.exact_discrete_exponent}
               </div>
@@ -114,21 +122,21 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
               </div>
             </div>
             <div style={metricCardStyle(data.ranks_params.invariants_hold ? '#a78bfa' : '#ef4444')}>
-              <div style={toyStyles.label}>Signature Step &amp; Terminal Ranks</div>
+              <div style={toyStyles.label}>Rank Growth Step</div>
               <div style={{ fontSize: '19px', fontWeight: 700, fontFamily: 'monospace', color: '#a78bfa', marginTop: '0.2rem' }}>
                 {data.ranks_params.n_at_m} vs {data.ranks_params.rank_x_prime}
               </div>
               <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                Start sig ({data.ranks_params.sig_y0[0]}, {data.ranks_params.sig_y0[1]}) → definite
+                Start signature ({data.ranks_params.sig_y0[0]}, {data.ranks_params.sig_y0[1]}) → definite
               </div>
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.25rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
             <div style={toyStyles.card}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
-                <h3 style={{ ...toyStyles.sectionTitle, margin: 0 }}>Iterated Theta Chain SVD &amp; Seesaw</h3>
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                <h4 style={{ ...toyStyles.sectionTitle, margin: 0 }}>Iterated Theta Chain SVD</h4>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
                   <select
                     aria-label="Weil Field Prime"
                     id="th-prime"
@@ -153,45 +161,52 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
                   </select>
                 </div>
               </div>
-              <div style={{ width: '100%', height: '240px', marginBottom: '0.75rem' }}>
+              <div style={{ width: '100%', height: '235px' }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={svChartData} margin={{ top: 10, right: 20, bottom: 10, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#3f3f46" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#32333f" />
                     <XAxis dataKey="step" tick={{ fontSize: 11, fill: '#9ca3af' }} />
                     <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} />
-                    <Tooltip contentStyle={{ backgroundColor: '#1e1e24', borderColor: '#3f3f46', color: '#f3f4f6', fontSize: '12px' }} />
+                    <Tooltip contentStyle={{ backgroundColor: '#1a1b22', borderColor: '#32333f', color: '#f3f4f6', fontSize: '12px' }} />
                     <Legend wrapperStyle={{ fontSize: '11px' }} />
                     <Line type="monotone" dataKey="topSv" name="Top Singular Value σ₁" stroke="#38bdf8" strokeWidth={2} />
                     <Line type="monotone" dataKey="bottomSv" name="Bottom Singular Value σ_min" stroke="#f59e0b" strokeWidth={2} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
-              <table style={toyStyles.table}>
-                <thead>
-                  <tr>
-                    <th style={toyStyles.th}>Step</th>
-                    <th style={toyStyles.th}>Matrix Size</th>
-                    <th style={toyStyles.th}>Rank</th>
-                    <th style={toyStyles.th}>Seesaw Residual</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.theta_chain.steps.map((st) => (
-                    <tr key={st.step_index}>
-                      <td style={{ ...toyStyles.td, color: '#38bdf8' }}>{st.step_index}</td>
-                      <td style={toyStyles.td}>{st.rows} × {st.cols}</td>
-                      <td style={toyStyles.td}>{st.effective_rank}</td>
-                      <td style={{ ...toyStyles.td, color: '#34d399' }}>{st.seesaw_adjoint_error.toExponential(2)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <details style={{ marginTop: '0.6rem', overflowX: 'auto' }}>
+                <summary style={{ ...toyStyles.detailsSummary, fontSize: '12px', color: '#9ca3af' }}>
+                  Inspect stepwise matrix ranks &amp; adjoint residuals
+                </summary>
+                <div style={{ marginTop: '0.5rem' }}>
+                  <table style={toyStyles.table}>
+                    <thead>
+                      <tr>
+                        <th style={toyStyles.th}>Step</th>
+                        <th style={toyStyles.th}>Size</th>
+                        <th style={toyStyles.th}>Rank</th>
+                        <th style={toyStyles.th}>Adjoint Error</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.theta_chain.steps.map((st) => (
+                        <tr key={st.step_index}>
+                          <td style={{ ...toyStyles.td, color: '#38bdf8' }}>{st.step_index}</td>
+                          <td style={toyStyles.td}>{st.rows} × {st.cols}</td>
+                          <td style={toyStyles.td}>{st.effective_rank}</td>
+                          <td style={{ ...toyStyles.td, color: '#34d399' }}>{st.seesaw_adjoint_error.toExponential(2)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
             </div>
 
             <div style={toyStyles.card}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
-                <h3 style={{ ...toyStyles.sectionTitle, margin: 0 }}>Katz p-Adic CM Derivation: Ordinary vs. Supersingular</h3>
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                <h4 style={{ ...toyStyles.sectionTitle, margin: 0 }}>Katz p-Adic CM Derivation</h4>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
                   <select
                     aria-label="Inert CM Prime p"
                     id="th-cm-prime"
@@ -211,35 +226,33 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
                     max={5000}
                     value={config.cmOrderA}
                     onChange={(e) => update({ cmOrderA: Math.max(1, Math.min(5000, Number(e.target.value) || 100)) })}
-                    style={{ ...toyStyles.input, width: '75px', fontSize: '11px', padding: '0.25rem 0.45rem' }}
-                    title="Derivative order a"
+                    style={{ ...toyStyles.input, width: '70px', fontSize: '11px', padding: '0.25rem 0.45rem' }}
+                    title="Iteration order a"
                   />
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginBottom: '0.75rem', fontSize: '12px' }}>
-                <div style={{ ...toyStyles.panel, borderColor: '#4b5563' }}>
-                  <div style={{ color: '#9ca3af', fontWeight: 700, marginBottom: '0.25rem' }}>Ordinary Reduction (A = 1)</div>
-                  <InlineMath math="D^p = A(E,\omega)\,D = D" />
-                  <div style={{ color: '#9ca3af', fontSize: '11px', marginTop: '0.25rem' }}>Fixed under p-iteration; no nilpotency.</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem', marginBottom: '0.65rem', fontSize: '12px' }}>
+                <div style={toyStyles.panel}>
+                  <div style={{ color: '#9ca3af', fontWeight: 600, marginBottom: '0.2rem' }}>Ordinary (A = 1)</div>
+                  <InlineMath math="D^p = A(E,\omega)D = D" />
+                  <div style={{ color: '#9ca3af', fontSize: '11px', marginTop: '0.2rem' }}>Fixed; no extra p-divisibility.</div>
                 </div>
-                <div style={{ ...toyStyles.panel, borderColor: '#38bdf8' }}>
-                  <div style={{ color: '#38bdf8', fontWeight: 700, marginBottom: '0.25rem' }}>Supersingular / Inert (A = 0)</div>
+                <div style={{ ...toyStyles.panel, borderLeft: '2px solid #38bdf8' }}>
+                  <div style={{ color: '#38bdf8', fontWeight: 600, marginBottom: '0.2rem' }}>Inert / Supersingular (A = 0)</div>
                   <InlineMath math="D^p \equiv 0 \pmod{p}" />
-                  <div style={{ color: '#cbd5e1', fontSize: '11px', marginTop: '0.25rem' }}>
-                    Builds p^(⌊a/p⌋ + ⌊a/p³⌋ + …) divisibility.
-                  </div>
+                  <div style={{ color: '#cbd5e1', fontSize: '11px', marginTop: '0.2rem' }}>Yields ⌊a/p⌋ + ⌊a/p³⌋ + … factors.</div>
                 </div>
               </div>
-              <div style={{ width: '100%', height: '215px' }}>
+              <div style={{ width: '100%', height: '205px' }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={cmChartData} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#3f3f46" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#32333f" />
                     <XAxis dataKey="order" tick={{ fontSize: 11, fill: '#9ca3af' }} label={{ value: 'Iteration Order a', position: 'insideBottom', offset: -4, fill: '#9ca3af', fontSize: 11 }} />
                     <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} />
-                    <Tooltip contentStyle={{ backgroundColor: '#1e1e24', borderColor: '#3f3f46', color: '#f3f4f6', fontSize: '12px' }} />
+                    <Tooltip contentStyle={{ backgroundColor: '#1a1b22', borderColor: '#32333f', color: '#f3f4f6', fontSize: '12px' }} />
                     <Legend wrapperStyle={{ fontSize: '11px' }} />
-                    <Line type="monotone" dataKey="exact" name="Exact floor exponent" stroke="#38bdf8" strokeWidth={2} />
-                    <Line type="monotone" dataKey="asymptotic" name="Continuous series estimate" stroke="#a78bfa" strokeDasharray="4 4" dot={false} />
+                    <Line type="monotone" dataKey="exact" name="Exact discrete exponent" stroke="#38bdf8" strokeWidth={2} />
+                    <Line type="monotone" dataKey="asymptotic" name="Continuous estimate" stroke="#a78bfa" strokeDasharray="4 4" dot={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
@@ -247,9 +260,11 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
           </div>
 
           <div style={toyStyles.card}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
-              <h3 style={{ ...toyStyles.sectionTitle, margin: 0 }}>Structural Transitions, Finite <InlineMath math="O(2,\mathbb{F}_p)" /> Gram Matrix &amp; Window Positivity</h3>
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
+              <h4 style={{ ...toyStyles.sectionTitle, margin: 0 }}>
+                Finite Orthogonal Pair, Positivity Window &amp; Siegel Check
+              </h4>
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
                 <select
                   aria-label="Unitary Params (k, m, t)"
                   id="th-kmt"
@@ -277,22 +292,24 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
                 </select>
               </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem', fontSize: '12px', color: '#d4d4d8', lineHeight: 1.55, marginBottom: '0.75rem' }}>
-              <div style={{ ...toyStyles.panel, borderColor: '#a78bfa' }}>
-                <div style={{ color: '#a78bfa', fontWeight: 700, marginBottom: '0.25rem' }}>
-                  Equivariant Dual Pair O(2, F_{data.orthogonal_dual_pair.prime}) × SL₂
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem', fontSize: '12px', color: '#d4d4d8', lineHeight: 1.55 }}>
+              <div style={toyStyles.panel}>
+                <div style={{ color: '#a78bfa', fontWeight: 600, marginBottom: '0.25rem' }}>
+                  Dual Pair O(2, F_{data.orthogonal_dual_pair.prime}) × SL₂
                 </div>
                 <div style={{ fontFamily: 'monospace', fontSize: '11px' }}>
-                  |O(2)| = {data.orthogonal_dual_pair.o_v_order}, equivariance residual = {data.orthogonal_dual_pair.o_v_equivariance_residual.toExponential(1)}<br />
-                  Gram rank = {data.orthogonal_dual_pair.gram_rank}/{data.orthogonal_dual_pair.prime}, nonzero det(ΘΘ*) = {data.orthogonal_dual_pair.gram_nonzero_det.toFixed(4)}
+                  |O(2)| = {data.orthogonal_dual_pair.o_v_order}, residual = {data.orthogonal_dual_pair.o_v_equivariance_residual.toExponential(1)}<br />
+                  Gram rank = {data.orthogonal_dual_pair.gram_rank}/{data.orthogonal_dual_pair.prime}, det(ΘΘ*) = {data.orthogonal_dual_pair.gram_nonzero_det.toFixed(4)}
                 </div>
                 <div style={{ color: '#9ca3af', fontSize: '11px', marginTop: '0.3rem' }}>
                   {data.orthogonal_dual_pair.mathematical_boundary_note}
                 </div>
               </div>
-              <div style={{ ...toyStyles.panel, borderColor: '#10b981' }}>
-                <div style={{ color: '#34d399', fontWeight: 700, marginBottom: '0.25rem' }}>
-                  Discrete Two-Scale Positivity Window (u ∈ [t, t²])
+
+              <div style={toyStyles.panel}>
+                <div style={{ color: '#34d399', fontWeight: 600, marginBottom: '0.25rem' }}>
+                  Two-Scale Positivity Window (u ∈ [t, t²])
                 </div>
                 <div style={{ fontFamily: 'monospace', fontSize: '11px' }}>
                   t = {data.window_positivity.grid_t.toFixed(1)}, X = {data.window_positivity.scale_x.toFixed(1)}<br />
@@ -301,20 +318,29 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
                 </div>
               </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem', fontSize: '12px', color: '#d4d4d8', lineHeight: 1.55 }}>
-              {data.cm_inert.structural_breaks_from_fq.map((item, idx) => (
-                <div key={idx} style={toyStyles.panel}>
-                  <strong style={{ color: '#38bdf8' }}>{idx + 1}. </strong>
-                  {item}
-                </div>
-              ))}
-            </div>
+
             <div style={{ marginTop: '0.75rem', fontSize: '12px', color: '#9ca3af' }}>
-              Biquadratic Siegel Determinant Check (<InlineMath math={`K = \\mathbb{Q}(\\sqrt{${data.siegel_contrast.fundamental_discriminant_d}}, \\sqrt{2})`} />): verified <InlineMath math="\theta^p \equiv g_p(\theta) \pmod p" /> at {data.siegel_contrast.admissible_primes_checked.length} primes, yielding contradiction bound <InlineMath math={`\\frac{3}{4}(1 + S_2/S_1) = ${data.siegel_contrast.contradiction_limit_ratio.toFixed(4)} < \\frac{7}{8}`} />.
+              Biquadratic Siegel Check (<InlineMath math={`K = \\mathbb{Q}(\\sqrt{${data.siegel_contrast.fundamental_discriminant_d}}, \\sqrt{2})`} />): verified <InlineMath math="\theta^p \equiv g_p(\theta) \pmod p" /> at {data.siegel_contrast.admissible_primes_checked.length} primes, giving contradiction limit <InlineMath math={`\\frac{3}{4}(1 + S_2/S_1) = ${data.siegel_contrast.contradiction_limit_ratio.toFixed(4)} < \\frac{7}{8}`} />.
             </div>
-            <div style={{ marginTop: '0.4rem', fontSize: '12px', color: '#9ca3af' }}>
-              <BlockMath math={`r = k + m - 1 = ${data.ranks_params.r},\\quad \\mathrm{sig}(Y_0) = (${data.ranks_params.sig_y0[0]}, ${data.ranks_params.sig_y0[1]}),\\quad N(m) = ${data.ranks_params.n_at_m} = ${data.ranks_params.rank_x_prime} + 1`} />
-            </div>
+
+            <details style={{ marginTop: '0.75rem' }}>
+              <summary style={{ ...toyStyles.detailsSummary, fontSize: '12px', color: '#9ca3af' }}>
+                Read the three ways finite fields diverge from the integers (ℤ) &amp; unitary signature check
+              </summary>
+              <div style={{ marginTop: '0.65rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.65rem', fontSize: '12px', color: '#d4d4d8', lineHeight: 1.5 }}>
+                  {data.cm_inert.structural_breaks_from_fq.map((item, idx) => (
+                    <div key={idx} style={toyStyles.panel}>
+                      <strong style={{ color: '#38bdf8' }}>{idx + 1}. </strong>
+                      {item}
+                    </div>
+                  ))}
+                </div>
+                <div style={{ fontSize: '12px', color: '#9ca3af' }}>
+                  <BlockMath math={`r = k + m - 1 = ${data.ranks_params.r},\\quad \\mathrm{sig}(Y_0) = (${data.ranks_params.sig_y0[0]}, ${data.ranks_params.sig_y0[1]}),\\quad N(m) = ${data.ranks_params.n_at_m} = ${data.ranks_params.rank_x_prime} + 1`} />
+                </div>
+              </div>
+            </details>
           </div>
         </>
       )}

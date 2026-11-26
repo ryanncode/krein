@@ -13,7 +13,7 @@ import {
 } from 'recharts';
 import { metricCardStyle, toyStyles } from './styles';
 import type { CurveFixture, FeasibilityWedgePoint, MultiplicitySolveReport, StepanovWasmPayload } from './types';
-import { runStepanovSweep } from './wasmClient';
+import { peekStepanovSweep, runStepanovSweep } from './wasmClient';
 
 interface FeasibilityWedgePlotProps {
   fixtures: CurveFixture[];
@@ -32,26 +32,26 @@ interface FeasibilityWedgePlotProps {
 function SolverCard({ title, rep }: { title: string; rep: MultiplicitySolveReport }) {
   return (
     <div style={metricCardStyle(rep.phi_nonzero_verified && rep.vanishing_verified ? '#10b981' : '#f59e0b')}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', gap: '0.5rem' }}>
         <strong style={{ fontSize: '13px', color: '#f3f4f6' }}>{title}</strong>
         <span style={{ fontSize: '11px', fontFamily: 'monospace', color: rep.phi_nonzero_verified && rep.vanishing_verified ? '#34d399' : '#fbbf24' }}>
-          {rep.phi_nonzero_verified && rep.vanishing_verified ? 'VERIFIED Φ ≠ 0' : 'NO KERNEL ELEMENT'}
+          {rep.phi_nonzero_verified && rep.vanishing_verified ? 'VERIFIED Φ ≠ 0' : 'NO SOLUTION'}
         </span>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem 0.75rem', fontSize: '12px', fontFamily: 'monospace', color: '#d4d4d8' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.3rem 0.75rem', fontSize: '12px', fontFamily: 'monospace', color: '#d4d4d8' }}>
         <div>Matrix: {rep.equations} × {rep.unknowns}</div>
         <div>Rank / Null: {rep.matrix_rank} / {rep.nullspace_dim}</div>
         <div>deg(Φ): {rep.phi_nonzero_verified ? rep.poly_degree : '—'}</div>
-        <div>Deduced N_q ≤ {Number.isFinite(rep.bound_n_q) ? rep.bound_n_q.toFixed(1) : '∞'}</div>
+        <div>Bound N_q ≤ {Number.isFinite(rep.bound_n_q) ? rep.bound_n_q.toFixed(1) : '∞'}</div>
         <div>Trivial Bound: {rep.trivial_bound_n_q.toFixed(0)}</div>
         <div>True N_q: {rep.projective_points}</div>
       </div>
-      <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+      <div style={{ marginTop: '0.45rem', display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
         <span style={toyStyles.codeChip}>
           m {rep.crossed_characteristic_p ? '≥' : '<'} p ({rep.multiplicity_m} vs {rep.prime})
         </span>
         <span style={{ ...toyStyles.codeChip, color: rep.classical_factorial_valid ? '#a7f3d0' : '#fca5a5' }}>
-          1/k!: {rep.classical_factorial_valid ? 'defined' : 'breaks (p! ≡ 0)'}
+          1/k!: {rep.classical_factorial_valid ? 'defined' : 'fails (p! ≡ 0)'}
         </span>
       </div>
     </div>
@@ -71,13 +71,23 @@ export function FeasibilityWedgePlot({
   onChangeBlocksB,
   onChangeMultiplicityM,
 }: FeasibilityWedgePlotProps) {
-  const [data, setData] = useState<StepanovWasmPayload | null>(null);
+  const [data, setData] = useState<StepanovWasmPayload | null>(() =>
+    peekStepanovSweep(fixtureId, extensionDegree, degreeA, blocksB, multiplicityM)
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hoveredCell, setHoveredCell] = useState<FeasibilityWedgePoint | null>(null);
+  const [copiedCert, setCopiedCert] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    const cached = peekStepanovSweep(fixtureId, extensionDegree, degreeA, blocksB, multiplicityM);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     setLoading(true);
     setError(null);
     runStepanovSweep(fixtureId, extensionDegree, degreeA, blocksB, multiplicityM)
@@ -141,21 +151,17 @@ export function FeasibilityWedgePlot({
   const siegelM1 = data?.siegel_baseline;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <section style={toyStyles.card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
-          <h2 style={{ ...toyStyles.sectionTitle, margin: 0 }}>
-            Stepanov High-Multiplicity Solvers (<InlineMath math="m \ge p" />) &amp; Order-1 Contrast
-          </h2>
-          {loading && <span style={{ fontSize: '12px', color: '#38bdf8', fontFamily: 'monospace' }}>Running RREF over F_q...</span>}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
+          <h3 style={{ ...toyStyles.sectionTitle, margin: 0 }}>
+            High-Multiplicity Vanishing (<InlineMath math="m \ge p" />) vs. Siegel&apos;s <InlineMath math="m = 1" /> Method
+          </h3>
+          {loading && <span style={{ fontSize: '12px', color: '#38bdf8', fontFamily: 'monospace' }}>Solving RREF over F_q...</span>}
         </div>
 
-        <p style={{ margin: '0 0 1rem 0', color: '#d4d4d8', fontSize: '13px', lineHeight: 1.6 }}>
-          Contrasts OpenAI Family 003&apos;s order-1 Siegel-zero evaluation determinant (<InlineMath math="m = 1" />, stopping at contradiction bound <InlineMath math="1 \le 7/8" />) against finite-field Stepanov vanishing at order <InlineMath math="m \approx \sqrt{q}" /> computed cleanly past <InlineMath math="m \ge p" /> via Lucas&apos;s theorem on Hasse hyperderivatives.
-        </p>
-
-        <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', minWidth: '220px', flex: '1 1 220px' }}>
+        <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: '210px', flex: '1 1 210px' }}>
             <label htmlFor="st-fixture" style={toyStyles.label}>Finite-Field Curve</label>
             <select
               id="st-fixture"
@@ -169,8 +175,8 @@ export function FeasibilityWedgePlot({
             </select>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-            <label htmlFor="st-ext" style={toyStyles.label}>Extension n</label>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+            <label htmlFor="st-ext" style={toyStyles.label}>Extension (n)</label>
             <select
               id="st-ext"
               value={extensionDegree}
@@ -182,91 +188,97 @@ export function FeasibilityWedgePlot({
             </select>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="st-a" style={toyStyles.label}>x-Degree (A)</label>
-            <input id="st-a" type="number" min={1} max={40} value={degreeA} onChange={(e) => onChangeDegreeA(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '75px' }} />
-            <span style={{ fontSize: '10px', color: '#9ca3af' }}>Degree budget</span>
+            <input id="st-a" type="number" min={1} max={40} value={degreeA} onChange={(e) => onChangeDegreeA(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '70px' }} />
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="st-b" style={toyStyles.label}>Frobenius Blocks (B)</label>
-            <input id="st-b" type="number" min={1} max={12} value={blocksB} onChange={(e) => onChangeBlocksB(Math.max(1, Math.min(12, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '75px' }} />
-            <span style={{ fontSize: '10px', color: '#9ca3af' }}>x^(p·j) terms</span>
+            <input id="st-b" type="number" min={1} max={12} value={blocksB} onChange={(e) => onChangeBlocksB(Math.max(1, Math.min(12, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '70px' }} />
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="st-m" style={toyStyles.label}>Multiplicity (m)</label>
-            <input id="st-m" type="number" min={1} max={24} value={multiplicityM} onChange={(e) => onChangeMultiplicityM(Math.max(1, Math.min(24, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '75px' }} />
-            <span style={{ fontSize: '10px', color: '#9ca3af' }}>Zeros per point</span>
+            <input id="st-m" type="number" min={1} max={24} value={multiplicityM} onChange={(e) => onChangeMultiplicityM(Math.max(1, Math.min(24, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '70px' }} />
           </div>
         </div>
 
         {data && (
-          <div style={{ marginTop: '0.9rem', padding: '0.65rem 0.85rem', borderRadius: '6px', background: '#1e1e24', borderLeft: `3px solid ${data.hasse_report.crossed_characteristic_p ? '#38bdf8' : data.hasse_report.phi_nonzero_verified ? '#10b981' : '#f59e0b'}`, fontSize: '12px', color: '#e2e8f0', lineHeight: 1.5 }}>
-            <strong>Live Takeaway: </strong>
+          <div style={toyStyles.takeawayBar(data.hasse_report.crossed_characteristic_p ? '#38bdf8' : data.hasse_report.phi_nonzero_verified ? '#10b981' : '#f59e0b')}>
+            <strong>Takeaway: </strong>
             {data.hasse_report.crossed_characteristic_p
-              ? `Multiplicity m = ${multiplicityM} crossed prime characteristic p = ${data.fixture.prime}! Standard 1/k! calculus breaks (see red k = p row below), while Lucas hyperderivatives still prove a valid degree-${data.hasse_report.poly_degree} bound N_q ≤ ${data.hasse_report.bound_n_q.toFixed(1)}.`
+              ? `Multiplicity m = ${multiplicityM} crosses prime characteristic p = ${data.fixture.prime}. Standard 1/k! division fails (highlighted red below), while Lucas hyperderivatives yield a degree-${data.hasse_report.poly_degree} polynomial proving N_q ≤ ${data.hasse_report.bound_n_q.toFixed(1)}.`
               : data.hasse_report.phi_nonzero_verified
-              ? `Valid auxiliary polynomial found (deg ${data.hasse_report.poly_degree}), proving N_q ≤ ${data.hasse_report.bound_n_q.toFixed(1)} vs trivial ${data.hasse_report.trivial_bound_n_q.toFixed(0)}. Tip: click any cyan cell in the heatmap below to cross m ≥ p, or click emerald cells near m*.`
-              : `Insufficient degree budget at (A=${degreeA}, B=${blocksB}, m=${multiplicityM}): constraint equations outnumber unknowns. Increase A/B or click any green/cyan tile in the heatmap below.`}
+              ? `Auxiliary polynomial found (deg ${data.hasse_report.poly_degree}), proving N_q ≤ ${data.hasse_report.bound_n_q.toFixed(1)} vs. the trivial bound ${data.hasse_report.trivial_bound_n_q.toFixed(0)}. Click any blue tile in the heatmap below to push m ≥ p.`
+              : `No nonzero auxiliary polynomial at (A=${degreeA}, B=${blocksB}, m=${multiplicityM}) because constraints exceed unknowns. Increase A or B, or click a green/blue tile in the heatmap.`}
           </div>
         )}
+
+        <details style={{ marginTop: '0.75rem' }}>
+          <summary style={{ ...toyStyles.detailsSummary, fontSize: '12px', color: '#9ca3af' }}>
+            How does Stepanov vanishing compare with OpenAI&apos;s m = 1 determinant?
+          </summary>
+          <p style={{ margin: '0.5rem 0 0 0', color: '#cbd5e1', fontSize: '12.5px', lineHeight: 1.55 }}>
+            OpenAI Result 003&apos;s Siegel-zero determinant constrains evaluation at target points to order <InlineMath math="m = 1" /> (reaching <InlineMath math="1 \le 7/8" />). Raising multiplicity to <InlineMath math="m \approx \sqrt{q}" /> multiplies leverage <InlineMath math="m" />-fold; when <InlineMath math="m \ge p" />, ordinary <InlineMath math="1/k!" /> derivatives fail mod <InlineMath math="p" />, so both solvers use division-free Hasse hyperderivatives via Lucas&apos;s theorem.
+          </p>
+        </details>
       </section>
 
       {error && (
-        <div style={{ padding: '0.9rem 1rem', background: '#450a0a', color: '#fca5a5', border: '1px solid #7f1d1d', borderRadius: '6px', fontSize: '13px' }}>
+        <div style={{ padding: '0.85rem 1rem', background: '#450a0a', color: '#fca5a5', border: '1px solid #7f1d1d', borderRadius: '6px', fontSize: '13px' }}>
           {error}
         </div>
       )}
 
       {data && (
         <>
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-            <SolverCard title="Hasse Hyperderivative Solver (Algebraic)" rep={data.hasse_report} />
-            <SolverCard title="Frobenius-Wronskian Solver (Point Evaluation)" rep={data.wronskian_report} />
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <SolverCard title="Hasse Hyperderivative Solver" rep={data.hasse_report} />
+            <SolverCard title="Frobenius–Wronskian Solver" rep={data.wronskian_report} />
             {siegelM1 && (
               <div style={metricCardStyle('#38bdf8')}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                  <strong style={{ fontSize: '13px', color: '#38bdf8' }}>Order-1 Siegel &amp; Local-Ring Stepanov</strong>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
+                  <strong style={{ fontSize: '13px', color: '#38bdf8' }}>Siegel m = 1 &amp; Local-Ring Comparison</strong>
                   <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#34d399' }}>
                     {siegelM1.frobenius_congruence_verified ? 'θ^p ≡ g_p(θ) OK' : 'Check failed'}
                   </span>
                 </div>
                 <div style={{ fontSize: '12px', fontFamily: 'monospace', color: '#d4d4d8', lineHeight: 1.55 }}>
-                  <div>Siegel m = 1: 3/4·(1+S₂/S₁) = {siegelM1.contradiction_limit_ratio.toFixed(4)}</div>
+                  <div>Siegel (m = 1): 3/4·(1 + S₂/S₁) = {siegelM1.contradiction_limit_ratio.toFixed(4)}</div>
                   <div>Curve Stepanov: m·|S_+| = {data.stepanov_root_cost.curve_product_m_s} ≤ deg(Φ) = {data.stepanov_root_cost.poly_degree}</div>
-                  <div>Local-ring stepanov_count: E ≤ ⌊deg(Φ)/q⌋ = {data.stepanov_root_cost.local_ring_max_order_e} (q = {data.stepanov_root_cost.field_size_q})</div>
+                  <div>Local-ring bound: E ≤ ⌊deg(Φ)/q⌋ = {data.stepanov_root_cost.local_ring_max_order_e} (q = {data.stepanov_root_cost.field_size_q})</div>
                 </div>
               </div>
             )}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.25rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
             <div style={toyStyles.card}>
-              <h3 style={toyStyles.sectionTitle}>Optimal Bound vs. Multiplicity <InlineMath math="m" /></h3>
-              <div style={{ width: '100%', height: '270px' }}>
+              <h4 style={toyStyles.sectionTitle}>Best Point Bound vs. Multiplicity (<InlineMath math="m" />)</h4>
+              <div style={{ width: '100%', height: '250px' }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={ridgeCurveData} margin={{ top: 12, right: 20, bottom: 10, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#3f3f46" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#32333f" />
                     <XAxis dataKey="m" tick={{ fontSize: 11, fill: '#9ca3af' }} label={{ value: 'Multiplicity m', position: 'insideBottom', offset: -4, fill: '#9ca3af', fontSize: 11 }} />
                     <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} domain={['auto', 'auto']} />
-                    <Tooltip contentStyle={{ backgroundColor: '#1e1e24', borderColor: '#3f3f46', color: '#f3f4f6', fontSize: '12px' }} />
+                    <Tooltip contentStyle={{ backgroundColor: '#1a1b22', borderColor: '#32333f', color: '#f3f4f6', fontSize: '12px' }} />
                     <Legend wrapperStyle={{ fontSize: '11px' }} />
-                    <ReferenceLine x={1} stroke="#38bdf8" strokeDasharray="4 4" label={{ value: 'm=1 (Order-1)', fill: '#38bdf8', fontSize: 10, position: 'insideTopRight' }} />
+                    <ReferenceLine x={1} stroke="#38bdf8" strokeDasharray="4 4" label={{ value: 'm=1', fill: '#38bdf8', fontSize: 10, position: 'insideTopRight' }} />
                     <ReferenceLine x={data.fixture.prime} stroke="#ef4444" strokeDasharray="4 4" label={{ value: `p=${data.fixture.prime}`, fill: '#ef4444', fontSize: 10, position: 'top' }} />
                     <ReferenceLine y={data.wedge_sweep.trivial_n_q} stroke="#9ca3af" strokeDasharray="3 3" label={{ value: 'Trivial', fill: '#9ca3af', fontSize: 10 }} />
-                    <Line type="monotone" dataKey="bestBound" name="Min Upper Bound B(A*, m)" stroke="#f59e0b" strokeWidth={2.5} />
-                    <Line type="monotone" dataKey="hasseUpper" name="Hasse-Weil q + 1 + 2g√q" stroke="#34d399" dot={false} strokeDasharray="5 5" />
+                    <Line type="monotone" dataKey="bestBound" name="Best Bound B(A*, m)" stroke="#f59e0b" strokeWidth={2.5} />
+                    <Line type="monotone" dataKey="hasseUpper" name="Hasse–Weil q + 1 + 2g√q" stroke="#34d399" dot={false} strokeDasharray="5 5" />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
-              <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '0.4rem' }}>
-                Optimal ridge: (A*, B*, m*) = ({data.wedge_sweep.optimal_degree_a}, {data.wedge_sweep.optimal_blocks_b}, {data.wedge_sweep.optimal_multiplicity_m}) giving N_q ≤ {data.wedge_sweep.optimal_bound_n_q.toFixed(1)} vs √q ≈ {Math.sqrt(data.q).toFixed(2)}.
+              <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '0.35rem' }}>
+                Optimal parameters: (A*, B*, m*) = ({data.wedge_sweep.optimal_degree_a}, {data.wedge_sweep.optimal_blocks_b}, {data.wedge_sweep.optimal_multiplicity_m}), giving N_q ≤ {data.wedge_sweep.optimal_bound_n_q.toFixed(1)} (√q ≈ {Math.sqrt(data.q).toFixed(2)}).
               </div>
             </div>
 
             <div style={toyStyles.card}>
-              <h3 style={toyStyles.sectionTitle}>Classical <InlineMath math="1/k!" /> Failure vs. Lucas Hyperderivatives</h3>
+              <h4 style={toyStyles.sectionTitle}>Classical <InlineMath math="1/k!" /> Failure vs. Lucas Hyperderivatives</h4>
               <div style={{ marginBottom: '0.5rem', fontSize: '12px', color: '#cbd5e1' }}>
                 <BlockMath math={`D^{(k)}(X^{${data.classical_vs_lucas[0]?.n_binom ?? data.fixture.prime}}) = \\binom{${data.classical_vs_lucas[0]?.n_binom ?? data.fixture.prime}}{k} \\bmod ${data.fixture.prime}`} />
               </div>
@@ -275,14 +287,14 @@ export function FeasibilityWedgePlot({
                   <tr>
                     <th style={toyStyles.th}>Order k</th>
                     <th style={toyStyles.th}>Lucas mod {data.fixture.prime}</th>
-                    <th style={toyStyles.th}>Classical (n! / k!(n-k)!) mod {data.fixture.prime}</th>
+                    <th style={toyStyles.th}>Classical (1/k!) mod {data.fixture.prime}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.classical_vs_lucas.map((row) => {
                     const isBreak = row.k === data.fixture.prime;
                     return (
-                      <tr key={row.k} style={isBreak ? { background: 'rgba(239, 68, 68, 0.12)' } : undefined}>
+                      <tr key={row.k} style={isBreak ? { background: 'rgba(239, 68, 68, 0.14)' } : undefined}>
                         <td style={{ ...toyStyles.td, color: isBreak ? '#fca5a5' : '#38bdf8', fontWeight: isBreak ? 700 : 400 }}>
                           k = {row.k} {isBreak ? '(k = p)' : row.k > data.fixture.prime ? '(k > p)' : ''}
                         </td>
@@ -299,12 +311,12 @@ export function FeasibilityWedgePlot({
           </div>
 
           <div style={toyStyles.card}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
-              <h3 style={{ ...toyStyles.sectionTitle, margin: 0 }}>(A, m) Feasibility Wedge Heatmap (Click/Hover Cell)</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
+              <h4 style={{ ...toyStyles.sectionTitle, margin: 0 }}>Parameter Sweep: Multiplicity (<InlineMath math="m" />) vs. Degree (<InlineMath math="A" />)</h4>
               <span style={{ fontSize: '11px', color: '#9ca3af', fontFamily: 'monospace' }}>
                 {hoveredCell
                   ? `(A=${hoveredCell.degree_a}, B=${hoveredCell.blocks_b}, m=${hoveredCell.multiplicity_m}): ${hoveredCell.is_feasible ? `N_q ≤ ${hoveredCell.bound_n_q.toFixed(1)}` : 'Infeasible (2A ≤ m)'}`
-                  : `Red line marks m = p (${data.fixture.prime}); green cells beat trivial bound`}
+                  : `Click any cell to run that (A, m); p = ${data.fixture.prime} highlighted`}
               </span>
             </div>
             <div style={{ overflowX: 'auto' }}>
@@ -321,7 +333,7 @@ export function FeasibilityWedgePlot({
                     {heatmapGrid.aVals.map((a) => {
                       const pt = heatmapGrid.cellMap.get(`${m}:${a}`);
                       if (!pt || !pt.is_feasible) {
-                        return <div key={`${m}:${a}`} style={{ height: '16px', background: '#1e1e24', borderRadius: '2px' }} />;
+                        return <div key={`${m}:${a}`} style={{ height: '16px', background: '#1a1b22', borderRadius: '2px' }} />;
                       }
                       const isOptimal = a === data.wedge_sweep.optimal_degree_a && m === data.wedge_sweep.optimal_multiplicity_m;
                       const isCurrent = a === degreeA && m === multiplicityM;
@@ -355,21 +367,37 @@ export function FeasibilityWedgePlot({
                 ))}
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '1rem', marginTop: '0.6rem', fontSize: '11px', color: '#9ca3af', flexWrap: 'wrap' }}>
-              <span>■ Emerald: Feasible &lt; Trivial (m &lt; p)</span>
-              <span style={{ color: '#38bdf8' }}>■ Cyan: Feasible &lt; Trivial (m ≥ p crossed)</span>
-              <span style={{ outline: '1px solid #f3f4f6', padding: '0 4px' }}>White border: Optimal m*</span>
-              <span style={{ outline: '1px solid #f59e0b', padding: '0 4px', color: '#f59e0b' }}>Amber border: Active (A, m)</span>
+            <div style={{ display: 'flex', gap: '1rem', marginTop: '0.55rem', fontSize: '11px', color: '#9ca3af', flexWrap: 'wrap' }}>
+              <span>■ Emerald: Beats trivial (m &lt; p)</span>
+              <span style={{ color: '#38bdf8' }}>■ Blue: Beats trivial (m ≥ p)</span>
+              <span style={{ outline: '1px solid #f3f4f6', padding: '0 4px' }}>White: Optimal m*</span>
+              <span style={{ outline: '1px solid #f59e0b', padding: '0 4px', color: '#f59e0b' }}>Amber: Selected (A, m)</span>
             </div>
           </div>
 
           {data.certificate && (
-            <div style={toyStyles.card}>
-              <h3 style={toyStyles.sectionTitle}>Exportable Lean-Compatible Certificate JSON</h3>
-              <pre style={{ margin: 0, padding: '0.75rem', background: '#1e1e24', borderRadius: '4px', fontSize: '11px', color: '#a7f3d0', overflowX: 'auto', maxHeight: '220px' }}>
-                {JSON.stringify(data.certificate, null, 2)}
-              </pre>
-            </div>
+            <details style={toyStyles.detailsBox}>
+              <summary style={toyStyles.detailsSummary}>
+                Inspect / Copy Lean-Compatible Witness Certificate JSON
+              </summary>
+              <div style={{ marginTop: '0.75rem' }}>
+                <div style={{ marginBottom: '0.5rem', display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    onClick={() => {
+                      navigator.clipboard?.writeText(JSON.stringify(data.certificate, null, 2));
+                      setCopiedCert(true);
+                      setTimeout(() => setCopiedCert(false), 1500);
+                    }}
+                    style={{ ...toyStyles.input, cursor: 'pointer', fontSize: '11px', padding: '0.25rem 0.6rem' }}
+                  >
+                    {copiedCert ? 'Copied' : 'Copy JSON'}
+                  </button>
+                </div>
+                <pre style={{ margin: 0, padding: '0.75rem', background: '#16171d', borderRadius: '4px', fontSize: '11px', color: '#a7f3d0', overflowX: 'auto', maxHeight: '220px' }}>
+                  {JSON.stringify(data.certificate, null, 2)}
+                </pre>
+              </div>
+            </details>
           )}
         </>
       )}

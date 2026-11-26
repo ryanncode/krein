@@ -418,7 +418,7 @@ function App() {
             transition: 'all 0.15s ease'
           }}
         >
-          Alpöge Toy
+          GRH Prototype
         </button>
         <button
           onClick={() => selectTab('theory')}

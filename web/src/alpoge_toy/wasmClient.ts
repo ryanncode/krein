@@ -13,6 +13,10 @@ import type {
 } from './types';
 
 let wasmInitPromise: Promise<void> | null = null;
+let fixturesCache: CurveFixture[] | null = null;
+const pathQuadricCache = new Map<string, PathQuadricWasmPayload>();
+const stepanovCache = new Map<string, StepanovWasmPayload>();
+const thetaCache = new Map<string, FiniteThetaWasmPayload>();
 
 export async function ensureWasmReady(): Promise<void> {
   if (!wasmInitPromise) {
@@ -26,9 +30,19 @@ export async function ensureWasmReady(): Promise<void> {
 }
 
 export async function fetchToyFixtures(): Promise<CurveFixture[]> {
+  if (fixturesCache) return fixturesCache;
   await ensureWasmReady();
   const raw = list_alpoge_toy_fixtures_wasm();
-  return JSON.parse(raw) as CurveFixture[];
+  fixturesCache = JSON.parse(raw) as CurveFixture[];
+  return fixturesCache;
+}
+
+export function peekPathQuadric(
+  fixtureId: string,
+  extensionDegree: number,
+  kMax: number
+): PathQuadricWasmPayload | null {
+  return pathQuadricCache.get(`${fixtureId}:${extensionDegree}:${kMax}`) ?? null;
 }
 
 export async function runPathQuadric(
@@ -36,9 +50,27 @@ export async function runPathQuadric(
   extensionDegree: number,
   kMax: number
 ): Promise<PathQuadricWasmPayload> {
+  const key = `${fixtureId}:${extensionDegree}:${kMax}`;
+  const cached = pathQuadricCache.get(key);
+  if (cached) return cached;
   await ensureWasmReady();
   const raw = run_path_quadric_wasm(fixtureId, extensionDegree, kMax);
-  return JSON.parse(raw) as PathQuadricWasmPayload;
+  const parsed = JSON.parse(raw) as PathQuadricWasmPayload;
+  pathQuadricCache.set(key, parsed);
+  return parsed;
+}
+
+export function peekStepanovSweep(
+  fixtureId: string,
+  extensionDegree: number,
+  degreeA: number,
+  blocksB: number,
+  multiplicityM: number
+): StepanovWasmPayload | null {
+  return (
+    stepanovCache.get(`${fixtureId}:${extensionDegree}:${degreeA}:${blocksB}:${multiplicityM}`) ??
+    null
+  );
 }
 
 export async function runStepanovSweep(
@@ -48,6 +80,9 @@ export async function runStepanovSweep(
   blocksB: number,
   multiplicityM: number
 ): Promise<StepanovWasmPayload> {
+  const key = `${fixtureId}:${extensionDegree}:${degreeA}:${blocksB}:${multiplicityM}`;
+  const cached = stepanovCache.get(key);
+  if (cached) return cached;
   await ensureWasmReady();
   const raw = run_stepanov_sweep_wasm(
     fixtureId,
@@ -56,7 +91,27 @@ export async function runStepanovSweep(
     blocksB,
     multiplicityM
   );
-  return JSON.parse(raw) as StepanovWasmPayload;
+  const parsed = JSON.parse(raw) as StepanovWasmPayload;
+  stepanovCache.set(key, parsed);
+  return parsed;
+}
+
+export function peekFiniteTheta(params: {
+  prime: number;
+  extensionDegree: number;
+  dimensions: number[];
+  coupling: number;
+  cmPrime: number;
+  cmOrderA: number;
+  paramsK: number;
+  paramsM: number;
+  paramsT: number;
+  siegelD: number;
+  siegelBoxN: number;
+  siegelH: number;
+  siegelMaxP: number;
+}): FiniteThetaWasmPayload | null {
+  return thetaCache.get(JSON.stringify(params)) ?? null;
 }
 
 export async function runFiniteTheta(params: {
@@ -74,6 +129,9 @@ export async function runFiniteTheta(params: {
   siegelH: number;
   siegelMaxP: number;
 }): Promise<FiniteThetaWasmPayload> {
+  const key = JSON.stringify(params);
+  const cached = thetaCache.get(key);
+  if (cached) return cached;
   await ensureWasmReady();
   const raw = run_finite_theta_wasm(
     params.prime,
@@ -90,5 +148,7 @@ export async function runFiniteTheta(params: {
     params.siegelH,
     params.siegelMaxP
   );
-  return JSON.parse(raw) as FiniteThetaWasmPayload;
+  const parsed = JSON.parse(raw) as FiniteThetaWasmPayload;
+  thetaCache.set(key, parsed);
+  return parsed;
 }

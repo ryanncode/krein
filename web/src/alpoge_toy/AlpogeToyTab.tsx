@@ -12,13 +12,6 @@ const DEFAULT_THETA_CONFIG: NonNullable<ToyPreset['thetaConfig']> = TOY_PRESETS.
   (p) => p.thetaConfig
 )!.thetaConfig!;
 
-const SPOTLIGHT_IDS = new Set([
-  'preset_ec_p19',
-  'preset_ec_p29_quadric',
-  'preset_f25_crossing',
-  'preset_theta_cm_siegel',
-]);
-
 function readInitialPreset(): ToyPreset {
   if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
@@ -46,7 +39,6 @@ export function AlpogeToyTab() {
   const [activePresetId, setActivePresetId] = useState<string>(initialPreset.id);
   const [fixtures, setFixtures] = useState<CurveFixture[]>([]);
   const [initError, setInitError] = useState<string | null>(null);
-  const [showAllPresets, setShowAllPresets] = useState<boolean>(false);
 
   const [fixtureId, setFixtureId] = useState<string>(initialPreset.fixtureId);
   const [extensionDegree, setExtensionDegree] = useState<number>(initialPreset.extensionDegree);
@@ -90,105 +82,82 @@ export function AlpogeToyTab() {
 
   const activePreset = TOY_PRESETS.find((p) => p.id === activePresetId);
 
-  const subTabs: { id: ToySubTab; label: string; subtitle: string }[] = [
-    {
-      id: 'path_quadric',
-      label: '1. Path Quadric (qN = M^k + R)',
-      subtitle: 'See why one prime fools you & pruning cross-edges speeds up Fourier bounds',
-    },
-    {
-      id: 'stepanov',
-      label: '2. Stepanov (m ≥ p) & Siegel Contrast',
-      subtitle: 'Break classical 1/k! calculus at m = p and compare OpenAI m = 1',
-    },
-    {
-      id: 'finite_theta',
-      label: '3. Finite Weil Seesaw & Z-Breaks',
-      subtitle: 'Test O(2, F_p) dual pairs vs. why integers need CM derivations & windows',
-    },
-    {
-      id: 'lean_manifest',
-      label: '4. Lean 4 Verification Manifest',
-      subtitle: 'Inspect kernel-checked theorems vs. external algebraic geometry',
-    },
+  const subTabs: { id: ToySubTab; label: string }[] = [
+    { id: 'path_quadric', label: '1. Weil Bounds (qN = M^k + R)' },
+    { id: 'stepanov', label: '2. Stepanov (m ≥ p) & Siegel' },
+    { id: 'finite_theta', label: '3. Dual Pairs & Integer Gaps' },
+    { id: 'lean_manifest', label: '4. Lean 4 Proofs' },
   ];
 
-  const displayedPresets = showAllPresets
-    ? TOY_PRESETS
-    : TOY_PRESETS.filter((p) => SPOTLIGHT_IDS.has(p.id) || p.subTab === subTab);
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
-      <section style={{ ...toyStyles.card, borderColor: '#38bdf8' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.45rem' }}>
-          <h2 style={{ ...toyStyles.sectionTitle, margin: 0, color: '#e0f2fe' }}>
-            Opening the Black Box: Interactive Prototype Behind Alpöge &amp; Claude&apos;s GRH Proof
-          </h2>
-          <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#38bdf8', background: 'rgba(56,189,248,0.12)', padding: '0.2rem 0.5rem', borderRadius: '4px' }}>
-            Rust → WASM + Lean 4
-          </span>
-        </div>
-        <p style={{ margin: '0 0 0.85rem 0', fontSize: '13px', color: '#cbd5e1', lineHeight: 1.55 }}>
-          The full Lean formalization of GRH spans 76,000+ to 17,000,000 lines that no mathematician has read end-to-end. This playground runs the concrete finite-field seed from footnote 3 alongside Stepanov hyperderivative and finite Weil checks—follow tabs <strong>1 → 4</strong> below or launch a highlighted experiment directly.
-        </p>
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.5rem' }}>
-          <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#9ca3af' }}>
-            Start Here — Highlighted Experiments (Click to Jump &amp; Run)
-          </span>
-          <button
-            onClick={() => setShowAllPresets((prev) => !prev)}
-            style={{ background: 'none', border: 'none', color: '#38bdf8', cursor: 'pointer', fontSize: '12px', padding: 0 }}
-          >
-            {showAllPresets ? 'Show Fewer Presets' : `Show All ${TOY_PRESETS.length} Benchmarks`}
-          </button>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.6rem' }}>
-          {displayedPresets.map((preset) => {
-            const active = preset.id === activePresetId;
-            return (
-              <button
-                key={preset.id}
-                onClick={() => applyPreset(preset)}
-                style={{
-                  textAlign: 'left',
-                  padding: '0.6rem 0.75rem',
-                  borderRadius: '6px',
-                  border: active ? '1px solid #38bdf8' : '1px solid #3f3f46',
-                  background: active ? 'rgba(56, 189, 248, 0.14)' : '#1e1e24',
-                  color: active ? '#e0f2fe' : '#d4d4d8',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.25rem',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
-                  <span style={{ fontWeight: 700, fontSize: '12px', color: active ? '#7dd3fc' : '#f3f4f6' }}>
-                    {preset.hookTitle}
-                  </span>
-                  <span style={{ fontSize: '10px', fontFamily: 'monospace', color: active ? '#38bdf8' : '#9ca3af', whiteSpace: 'nowrap' }}>
-                    [{preset.shortTag}]
-                  </span>
-                </div>
-                <span style={{ fontSize: '11px', color: '#9ca3af', lineHeight: 1.4 }}>
-                  {preset.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {activePreset && (
-          <div style={{ marginTop: '0.75rem', padding: '0.6rem 0.8rem', background: '#1e1e24', borderLeft: '3px solid #38bdf8', borderRadius: '4px', fontSize: '12px', color: '#d4d4d8', lineHeight: 1.5 }}>
-            <div><strong style={{ color: '#e2e8f0' }}>Experiment:</strong> {activePreset.description}</div>
-            <div style={{ marginTop: '0.2rem', color: '#7dd3fc' }}><strong>What to watch for:</strong> {activePreset.whatToWatch}</div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {/* Stable single-bar header: never shifts or hides options when switching tabs */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', paddingBottom: '0.5rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#f8fafc', letterSpacing: '-0.01em' }}>
+                Alpöge Finite-Field Prototype
+              </h2>
+              <span style={{ ...toyStyles.codeChip, color: '#38bdf8', background: 'rgba(56,189,248,0.12)' }}>
+                Rust/WASM + Lean 4
+              </span>
+            </div>
+            <p style={{ margin: '0.25rem 0 0 0', fontSize: '13px', color: '#9ca3af' }}>
+              Interactive finite-field seed from <code style={toyStyles.codeChip}>remark.pdf</code> (fn. 3), comparing curve bounds and high-order vanishing against integer obstructions.
+            </p>
           </div>
-        )}
-      </section>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.55rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <label htmlFor="preset-select" style={toyStyles.label}>Experiment:</label>
+            <select
+              id="preset-select"
+              value={activePresetId}
+              onChange={(e) => {
+                const chosen = TOY_PRESETS.find((p) => p.id === e.target.value);
+                if (chosen) applyPreset(chosen);
+              }}
+              style={{ ...toyStyles.input, minWidth: '250px' }}
+            >
+              {TOY_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.hookTitle} [{p.shortTag}]
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <details style={toyStyles.detailsBox}>
+          <summary style={toyStyles.detailsSummary}>
+            About this prototype — why simulate finite fields beside a 76,000-line Lean proof?
+          </summary>
+          <div style={{ marginTop: '0.6rem', fontSize: '12.5px', color: '#cbd5e1', lineHeight: 1.55 }}>
+            <p style={{ margin: '0 0 0.5rem 0' }}>
+              The full Lean formalization of GRH spans roughly 76,000 lines in its compressed edition (down from 17 million lines in the original archive) and carries no companion paper. This workspace isolates the finite-field seed described in footnote 3 of Alpöge&apos;s <code style={toyStyles.codeChip}>remark.pdf</code> so you can test the concrete algebra directly in the browser.
+            </p>
+            {activePreset && (
+              <div style={{ padding: '0.5rem 0.75rem', borderRadius: '4px', background: '#16171d', borderLeft: '3px solid #38bdf8' }}>
+                <strong style={{ color: '#e2e8f0' }}>Current experiment: </strong>
+                {activePreset.description}{' '}
+                <span style={{ color: '#7dd3fc' }}>({activePreset.whatToWatch})</span>
+              </div>
+            )}
+          </div>
+        </details>
+      </div>
+
+      {/* Fixed single-line horizontal view tabs */}
+      <nav
+        aria-label="Prototype sections"
+        style={{
+          display: 'flex',
+          gap: '0.25rem',
+          borderBottom: '1px solid #32333f',
+          overflowX: 'auto',
+          flexWrap: 'nowrap',
+        }}
+      >
         {subTabs.map((tab) => {
           const active = subTab === tab.id;
           return (
@@ -196,30 +165,29 @@ export function AlpogeToyTab() {
               key={tab.id}
               onClick={() => {
                 setSubTab(tab.id);
-                syncUrl(tab.id, activePresetId);
+                syncUrl(tab.id, tab.id === 'lean_manifest' ? undefined : activePresetId);
               }}
               style={{
-                textAlign: 'left',
-                padding: '0.6rem 0.85rem',
-                borderRadius: '6px',
-                border: active ? '1px solid #38bdf8' : '1px solid #3f3f46',
-                background: active ? 'rgba(56, 189, 248, 0.18)' : '#27272a',
-                color: active ? '#f8fafc' : '#d4d4d8',
+                padding: '0.55rem 0.9rem',
+                background: active ? 'rgba(56, 189, 248, 0.08)' : 'transparent',
+                color: active ? '#38bdf8' : '#9ca3af',
+                border: 'none',
+                borderBottom: active ? '2px solid #38bdf8' : '2px solid transparent',
+                fontWeight: active ? 600 : 500,
                 cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.2rem',
+                fontSize: '13px',
+                whiteSpace: 'nowrap',
+                borderRadius: '4px 4px 0 0',
               }}
             >
-              <span style={{ fontWeight: 700, fontSize: '12px', color: active ? '#38bdf8' : '#f3f4f6' }}>{tab.label}</span>
-              <span style={{ fontSize: '11px', color: active ? '#cbd5e1' : '#9ca3af', lineHeight: 1.35 }}>{tab.subtitle}</span>
+              {tab.label}
             </button>
           );
         })}
-      </div>
+      </nav>
 
       {initError && (
-        <div style={{ padding: '0.9rem 1rem', background: '#450a0a', color: '#fca5a5', border: '1px solid #7f1d1d', borderRadius: '6px', fontSize: '13px' }}>
+        <div style={{ padding: '0.85rem 1rem', background: '#450a0a', color: '#fca5a5', border: '1px solid #7f1d1d', borderRadius: '6px', fontSize: '13px' }}>
           {initError}
         </div>
       )}
