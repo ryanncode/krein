@@ -66,7 +66,7 @@ pub struct AlpogeToyCertificate {
     pub trace_m: i64,
     pub multiplicity_m: usize,
     pub degree_a: usize,
-    pub bound_n_q: f64,
+    pub bound_n_q: Option<f64>,
     pub characteristic_tags: Vec<CharacteristicTag>,
 }
 
@@ -121,21 +121,30 @@ pub trait SpectralCoupler {
     }
 }
 
-/// Check that a short Weierstrass curve `y^2 = x^3 + ax + b` is nonsingular mod `p >= 5`,
+/// Check that a short Weierstrass curve `y^2 = x^3 + ax + b` is nonsingular mod prime `p >= 5`,
 /// i.e., `4a^3 + 27b^2 != 0 (mod p)`.
 pub fn is_elliptic_nonsingular(p: u64, a: i64, b: i64) -> bool {
     if p < 5 {
         return false;
     }
+    let mut d = 2u64;
+    while d <= p / d {
+        if p.is_multiple_of(d) {
+            return false;
+        }
+        d += 1;
+    }
     let pm = p as i128;
-    let a128 = a as i128;
-    let b128 = b as i128;
-    let disc = (4 * a128 * a128 * a128 + 27 * b128 * b128).rem_euclid(pm);
+    let a_mod = (a as i128).rem_euclid(pm);
+    let b_mod = (b as i128).rem_euclid(pm);
+    let a3 = (((a_mod * a_mod) % pm) * a_mod) % pm;
+    let b2 = (b_mod * b_mod) % pm;
+    let disc = (4 * a3 + 27 * b2).rem_euclid(pm);
     disc != 0
 }
 
 /// Canonical finite-field curve testbed shared with Python and Lean (`AlpogeToy`).
-pub const CANONICAL_FIXTURES: [CurveFixture; 7] = [
+pub const CANONICAL_FIXTURES: [CurveFixture; 8] = [
     CurveFixture {
         id: "ec_p13",
         label: "y^2 = x^3 + x + 1 (F_13)",
@@ -171,6 +180,15 @@ pub const CANONICAL_FIXTURES: [CurveFixture; 7] = [
         genus: 1,
         curve: CurveSpec::EllipticWeierstrass { a: 1, b: 1 },
         note: "Clean k-sweep benchmark where q*N_k and M^k already take opposite signs for k >= 4",
+    },
+    CurveFixture {
+        id: "ec_p5_ext2",
+        label: "y^2 = x^3 + x + 1 (F_25)",
+        prime: 5,
+        extension_degree: 2,
+        genus: 1,
+        curve: CurveSpec::EllipticWeierstrass { a: 1, b: 1 },
+        note: "Quadratic extension F_{5^2} where optimal Stepanov m = 7 crosses characteristic p = 5",
     },
     CurveFixture {
         id: "as_p5",
@@ -238,7 +256,7 @@ mod tests {
             trace_m: 4,
             multiplicity_m: 3,
             degree_a: 4,
-            bound_n_q: 21.21,
+            bound_n_q: Some(21.21),
             characteristic_tags: vec![
                 CharacteristicTag::FiniteAdditiveCharacter,
                 CharacteristicTag::UniversalFourierParseval,

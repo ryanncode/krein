@@ -1,8 +1,11 @@
-/.lake
-
-
-# Added by cargo
-
+# Rust / Cargo / WASM
 /target
+/pkg
+
+# Web frontend
 web/node_modules/
 web/dist/
+
+# OS metadata
+.DS_Store
+**/.DS_Store

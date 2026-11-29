@@ -158,7 +158,7 @@ fn is_prime_u64(n: u64) -> bool {
         return false;
     }
     let mut d = 2u64;
-    while d * d <= n {
+    while d <= n / d {
         if n.is_multiple_of(d) {
             return false;
         }
@@ -167,30 +167,25 @@ fn is_prime_u64(n: u64) -> bool {
     true
 }
 
-fn extra_ec_p5_ext2() -> CurveFixture {
-    CurveFixture {
-        id: "ec_p5_ext2",
-        label: "y^2 = x^3 + x + 1 (F_25)",
-        prime: 5,
-        extension_degree: 2,
-        genus: 1,
-        curve: CurveSpec::EllipticWeierstrass { a: 1, b: 1 },
-        note: "Quadratic extension F_{5^2} where optimal Stepanov m = 7 crosses characteristic p = 5",
+fn is_perfect_square_i64(d: i64) -> bool {
+    if d < 0 {
+        return false;
     }
+    let u = d as u64;
+    let r = (u as f64).sqrt() as u64;
+    for cand in r.saturating_sub(1)..=r.saturating_add(1) {
+        if cand.checked_mul(cand) == Some(u) {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn all_ui_fixtures() -> Vec<CurveFixturePayload> {
-    let mut out: Vec<CurveFixturePayload> =
-        CANONICAL_FIXTURES.iter().map(CurveFixturePayload::from).collect();
-    let ext2 = extra_ec_p5_ext2();
-    out.push(CurveFixturePayload::from(&ext2));
-    out
+    CANONICAL_FIXTURES.iter().map(CurveFixturePayload::from).collect()
 }
 
 fn resolve_fixture(fixture_id: &str) -> Result<CurveFixture, String> {
-    if fixture_id == "ec_p5_ext2" {
-        return Ok(extra_ec_p5_ext2());
-    }
     CANONICAL_FIXTURES
         .iter()
         .find(|f| f.id == fixture_id)
@@ -222,6 +217,12 @@ fn compute_transfer_telemetry(curve: &EnumeratedCurve, k_max: usize) -> (String,
     let l2_norm = |v: &[num_complex::Complex<f64>]| -> f64 {
         v.iter().map(|z| z.norm_sqr()).sum::<f64>().sqrt()
     };
+    let t_inf = curve
+        .trace_values
+        .iter()
+        .map(|&v| v.unsigned_abs() as f64)
+        .fold(0.0f64, f64::max);
+    let t_l2 = l2_norm(&state);
 
     let mut rows = Vec::with_capacity(k_max - 1);
     for k in 2..=k_max {
@@ -232,8 +233,10 @@ fn compute_transfer_telemetry(curve: &EnumeratedCurve, k_max: usize) -> (String,
         }
         let norm_after_weight = l2_norm(&state);
         let pairing: num_complex::Complex<f64> = state.iter().copied().sum();
-        let theoretical_norm_bound = qf.powf((k as f64) / 2.0);
-        let pairing_bound = qf.powf((k as f64 + 1.0) / 2.0);
+        let theoretical_norm_bound =
+            qf.powf(((k - 1) as f64) / 2.0) * t_inf.powi((k - 1) as i32) * t_l2;
+        let pairing_bound =
+            qf.powf((k as f64) / 2.0) * t_inf.powi((k - 1) as i32) * t_l2;
 
         rows.push(TransferStepTelemetry {
             step_j: k - 1,
@@ -414,13 +417,30 @@ pub fn build_stepanov_sweep_payload(
     if q > 49 {
         return Err(format!("q = {} exceeds interactive linear-system limit (q <= 49)", q));
     }
-    if matches!(fx.curve, CurveSpec::EllipticWeierstrass { .. }) {
-        let max_ell_m = ((q as usize - 1) / 2 + 1).min(q as usize - 1);
-        if multiplicity_m > max_ell_m {
-            return Err(format!(
-                "for elliptic curves over F_{}, multiplicity_m must satisfy 1 <= m <= {}",
-                q, max_ell_m
-            ));
+    if degree_a >= q as usize {
+        return Err(format!(
+            "degree_a ({}) must be strictly less than q ({}) so x^a and x^(q*b) remain carry-free",
+            degree_a, q
+        ));
+    }
+    match fx.curve {
+        CurveSpec::EllipticWeierstrass { .. } => {
+            let max_ell_m = ((q as usize - 1) / 2 + 1).min(q as usize - 1);
+            if multiplicity_m > max_ell_m {
+                return Err(format!(
+                    "for elliptic curves over F_{}, multiplicity_m must satisfy 1 <= m <= {}",
+                    q, max_ell_m
+                ));
+            }
+        }
+        CurveSpec::ArtinSchreierQuadratic { .. } => {
+            let max_as_m = (q as usize - 1).min(16);
+            if multiplicity_m > max_as_m {
+                return Err(format!(
+                    "for Artin-Schreier curves over F_{}, multiplicity_m must satisfy 1 <= m <= {}",
+                    q, max_as_m
+                ));
+            }
         }
     }
 
@@ -448,7 +468,7 @@ pub fn build_stepanov_sweep_payload(
 
     let p = fx.prime;
     let n_sample = p.max(multiplicity_m as u64);
-    let max_k_binom = (p + 3).min(12);
+    let max_k_binom = (p + 3).min(12).min(n_sample);
     let mut classical_vs_lucas = Vec::with_capacity(max_k_binom as usize);
     for k in 1..=max_k_binom {
         let luc = lucas_binom_mod_p(n_sample, k, p);
@@ -525,14 +545,14 @@ pub fn build_finite_theta_payload(
     if cm_order_a == 0 || cm_order_a > 50_000 {
         return Err("cm_order_a must satisfy 1 <= a <= 50000".into());
     }
-    if params_m < 2 {
-        return Err("params_m must be >= 2 for signature parity indices".into());
+    if params_m < 2 || params_k > 10_000 || params_m > 10_000 || params_t > 10_000 {
+        return Err("params require m >= 2 and k, m, t <= 10000".into());
     }
-    if siegel_d == 0 || siegel_d == 1 || siegel_d == 2 {
-        return Err("siegel_d must be a discriminant != 0, 1, 2".into());
+    if siegel_d == 0 || siegel_d == 1 || siegel_d == 2 || is_perfect_square_i64(siegel_d) {
+        return Err("siegel_d must be a non-square discriminant != 0, 1, 2".into());
     }
-    if siegel_h < 12 || siegel_box_n < siegel_h || siegel_max_p <= siegel_h as u64 || siegel_max_p > 500 {
-        return Err("Siegel parameters require h >= 12, box_n >= h, and h < max_p <= 500".into());
+    if siegel_h < 12 || siegel_box_n < siegel_h || siegel_box_n > 200 || siegel_max_p <= siegel_h as u64 || siegel_max_p > 500 {
+        return Err("Siegel parameters require 12 <= h <= box_n <= 200 and h < max_p <= 500".into());
     }
 
     let theta_chain = simulate_iterated_theta_chain(prime, extension_degree, dimensions, coupling);

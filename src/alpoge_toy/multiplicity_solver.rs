@@ -34,34 +34,26 @@ pub fn lucas_binom_mod_p(mut n: u64, mut k: u64, p: u64) -> u64 {
     res
 }
 
-/// Classical factorial-based binomial coefficient n! / (k! * (n-k)!) mod p.
-/// Returns `None` once k >= p or n >= p causes k! or (n-k)! to vanish modulo p.
+/// Classical falling-factorial binomial coefficient `n(n-1)...(n-k+1) / k! mod p`,
+/// matching ordinary `k`-th derivative division `(1/k!) d^k/dx^k (x^n)`.
+/// Returns `None` once `k >= p` causes `k! === 0 (mod p)`.
 pub fn classical_binom_factorial_mod_p(n: u64, k: u64, p: u64) -> Option<u64> {
+    if p < 2 || k >= p {
+        return None;
+    }
     if k > n {
         return Some(0);
     }
-    if k >= p || (n - k) >= p {
-        return None;
+    let pm = p as u128;
+    let mut num = 1u128;
+    let mut fact_k = 1u128;
+    for j in 0..k {
+        let factor = ((n - j) % p) as u128;
+        num = (num * factor) % pm;
+        fact_k = (fact_k * ((j + 1) as u128)) % pm;
     }
-    let mut fact_n = 1u64;
-    let mut fact_k = 1u64;
-    let mut fact_nk = 1u64;
-    for i in 1..=n {
-        let m = i % p;
-        if m == 0 {
-            return None;
-        }
-        fact_n = (fact_n * m) % p;
-        if i <= k {
-            fact_k = (fact_k * m) % p;
-        }
-        if i <= n - k {
-            fact_nk = (fact_nk * m) % p;
-        }
-    }
-    let inv_k = inv_mod_prime(fact_k, p)?;
-    let inv_nk = inv_mod_prime(fact_nk, p)?;
-    Some((fact_n * ((inv_k * inv_nk) % p)) % p)
+    let inv_k = inv_mod_prime(fact_k as u64, p)? as u128;
+    Some(((num * inv_k) % pm) as u64)
 }
 
 #[inline]
@@ -266,8 +258,8 @@ pub struct MultiplicitySolveReport {
     pub equations: usize,
     pub matrix_rank: usize,
     pub nullspace_dim: usize,
-    pub bound_n_q: f64,
-    pub slack_to_true_n_q: f64,
+    pub bound_n_q: Option<f64>,
+    pub slack_to_true_n_q: Option<f64>,
     pub beats_trivial: bool,
     pub crossed_characteristic_p: bool,
     pub classical_factorial_valid: bool,
@@ -285,9 +277,9 @@ pub struct FeasibilityWedgePoint {
     pub unknowns: usize,
     pub equations: usize,
     pub is_feasible: bool,
-    pub poly_degree_estimate: usize,
-    pub bound_n_q: f64,
-    pub slack_to_true_n_q: f64,
+    pub poly_degree_estimate: Option<usize>,
+    pub bound_n_q: Option<f64>,
+    pub slack_to_true_n_q: Option<f64>,
     pub beats_trivial: bool,
     pub crossed_characteristic_p: bool,
 }
@@ -305,7 +297,7 @@ pub struct FeasibilityWedgeSweep {
     pub optimal_degree_a: usize,
     pub optimal_multiplicity_m: usize,
     pub optimal_blocks_b: usize,
-    pub optimal_bound_n_q: f64,
+    pub optimal_bound_n_q: Option<f64>,
     pub points: Vec<FeasibilityWedgePoint>,
 }
 
@@ -577,7 +569,7 @@ impl HasseHyperderivativeEngine {
                             for blk in 0..blocks_b {
                                 let c = vec[deg_a * blocks_b + blk];
                                 if !c.is_zero() {
-                                    phi[deg_a + q * blk] = c;
+                                    phi[deg_a + q * blk] = phi[deg_a + q * blk].add_mod(c);
                                 }
                             }
                         }
@@ -609,15 +601,17 @@ impl HasseHyperderivativeEngine {
 
         let bound_n_q = if phi_nonzero_verified {
             let subset_bound = (poly_degree as f64) / (multiplicity_m as f64);
-            match curve.fixture.curve {
+            Some(match curve.fixture.curve {
                 CurveSpec::EllipticWeierstrass { .. } => 1.0 + 2.0 * subset_bound + (s_zero as f64),
                 CurveSpec::ArtinSchreierQuadratic { .. } => 1.0 + (p as f64) * subset_bound,
-            }
+            })
         } else {
-            f64::INFINITY
+            None
         };
 
         let n_proj = curve.projective_points as usize;
+        let slack_to_true_n_q = bound_n_q.map(|b| b - (n_proj as f64));
+        let beats_trivial = bound_n_q.is_some_and(|b| b < trivial_bound_n_q);
         MultiplicitySolveReport {
             fixture_id: curve.fixture.id.to_string(),
             prime: p,
@@ -638,8 +632,8 @@ impl HasseHyperderivativeEngine {
             matrix_rank,
             nullspace_dim,
             bound_n_q,
-            slack_to_true_n_q: bound_n_q - (n_proj as f64),
-            beats_trivial: phi_nonzero_verified && bound_n_q < trivial_bound_n_q,
+            slack_to_true_n_q,
+            beats_trivial,
             crossed_characteristic_p: (multiplicity_m as u64) >= p,
             classical_factorial_valid: (multiplicity_m as u64) <= p,
             phi_nonzero_verified,
@@ -754,11 +748,13 @@ impl FrobeniusWronskianEngine {
             None => (0, false, false),
         };
         let bound_n_q = if phi_nonzero_verified {
-            1.0 + 2.0 * ((poly_degree as f64) / (multiplicity_m as f64)) + (s_zero as f64)
+            Some(1.0 + 2.0 * ((poly_degree as f64) / (multiplicity_m as f64)) + (s_zero as f64))
         } else {
-            f64::INFINITY
+            None
         };
         let n_proj = curve.projective_points as usize;
+        let slack_to_true_n_q = bound_n_q.map(|b| b - (n_proj as f64));
+        let beats_trivial = bound_n_q.is_some_and(|b| b < trivial_bound_n_q);
         MultiplicitySolveReport {
             fixture_id: curve.fixture.id.to_string(),
             prime: p,
@@ -779,8 +775,8 @@ impl FrobeniusWronskianEngine {
             matrix_rank,
             nullspace_dim,
             bound_n_q,
-            slack_to_true_n_q: bound_n_q - (n_proj as f64),
-            beats_trivial: phi_nonzero_verified && bound_n_q < trivial_bound_n_q,
+            slack_to_true_n_q,
+            beats_trivial,
             crossed_characteristic_p: (multiplicity_m as u64) >= p,
             classical_factorial_valid: (multiplicity_m as u64) <= p,
             phi_nonzero_verified,
@@ -831,18 +827,16 @@ pub fn sweep_feasibility_wedge(
                     let deg_est = if feasible {
                         let u_deg = (a - 1) + q * (b - 1);
                         let v_deg = 3 * (q - 1) / 2 + (a - 1) + q * (b - 1);
-                        u_deg.max(v_deg)
+                        Some(u_deg.max(v_deg))
                     } else {
-                        usize::MAX
+                        None
                     };
-                    let bound_n_q = if feasible {
-                        1.0 + 2.0 * ((deg_est as f64) / (m as f64)) + (s_zero as f64)
-                    } else {
-                        f64::INFINITY
-                    };
-                    let beats = feasible && bound_n_q < trivial_n_q;
-                    if feasible && best.as_ref().is_none_or(|b_tup| bound_n_q < b_tup.0) {
-                        best = Some((bound_n_q, a, m, b));
+                    let bound_n_q = deg_est.map(|d| 1.0 + 2.0 * ((d as f64) / (m as f64)) + (s_zero as f64));
+                    let beats = bound_n_q.is_some_and(|bnd| bnd < trivial_n_q);
+                    if let Some(bnd) = bound_n_q {
+                        if best.as_ref().is_none_or(|b_tup| bnd < b_tup.0) {
+                            best = Some((bnd, a, m, b));
+                        }
                     }
                     points.push(FeasibilityWedgePoint {
                         degree_a: a,
@@ -853,7 +847,7 @@ pub fn sweep_feasibility_wedge(
                         is_feasible: feasible,
                         poly_degree_estimate: deg_est,
                         bound_n_q,
-                        slack_to_true_n_q: bound_n_q - (n_proj as f64),
+                        slack_to_true_n_q: bound_n_q.map(|bnd| bnd - (n_proj as f64)),
                         beats_trivial: beats,
                         crossed_characteristic_p: (m as u64) >= p,
                     });
@@ -863,10 +857,10 @@ pub fn sweep_feasibility_wedge(
                     let b = equations / a + 1;
                     let unknowns = a * b;
                     let deg_est = (a - 1) + q * (b - 1);
-                    let bound_n_q = 1.0 + (p as f64) * ((deg_est as f64) / (m as f64));
-                    let beats = bound_n_q < trivial_n_q;
-                    if best.as_ref().is_none_or(|b_tup| bound_n_q < b_tup.0) {
-                        best = Some((bound_n_q, a, m, b));
+                    let bound_val = 1.0 + (p as f64) * ((deg_est as f64) / (m as f64));
+                    let beats = bound_val < trivial_n_q;
+                    if best.as_ref().is_none_or(|b_tup| bound_val < b_tup.0) {
+                        best = Some((bound_val, a, m, b));
                     }
                     points.push(FeasibilityWedgePoint {
                         degree_a: a,
@@ -875,9 +869,9 @@ pub fn sweep_feasibility_wedge(
                         unknowns,
                         equations,
                         is_feasible: true,
-                        poly_degree_estimate: deg_est,
-                        bound_n_q,
-                        slack_to_true_n_q: bound_n_q - (n_proj as f64),
+                        poly_degree_estimate: Some(deg_est),
+                        bound_n_q: Some(bound_val),
+                        slack_to_true_n_q: Some(bound_val - (n_proj as f64)),
                         beats_trivial: beats,
                         crossed_characteristic_p: (m as u64) >= p,
                     });
@@ -886,7 +880,10 @@ pub fn sweep_feasibility_wedge(
         }
     }
 
-    let (opt_bound, opt_a, opt_m, opt_b) = best.unwrap_or((f64::INFINITY, 1, 1, 1));
+    let (opt_bound, opt_a, opt_m, opt_b) = match best {
+        Some((bnd, a, m, b)) => (Some(bnd), a, m, b),
+        None => (None, 1, 1, 1),
+    };
     FeasibilityWedgeSweep {
         fixture_id: fixture.id.to_string(),
         prime: p,
@@ -972,32 +969,30 @@ mod tests {
         assert!(rep_hasse.vanishing_verified);
         assert!(
             rep_hasse.beats_trivial,
-            "bound={} trivial={}",
+            "bound={:?} trivial={}",
             rep_hasse.bound_n_q, rep_hasse.trivial_bound_n_q
         );
-        assert!(rep_hasse.bound_n_q >= curve.projective_points as f64);
+        assert!(rep_hasse.bound_n_q.unwrap() >= curve.projective_points as f64);
 
         assert!(rep_frob.phi_nonzero_verified);
         assert!(rep_frob.vanishing_verified);
         assert!(rep_frob.unknowns > rep_frob.equations);
-        assert!(rep_frob.bound_n_q >= curve.projective_points as f64);
+        assert!(rep_frob.bound_n_q.unwrap() >= curve.projective_points as f64);
     }
 
     #[test]
     fn prime_square_extension_crosses_characteristic_p_with_lucas_intact() {
-        let fx = find_fixture("ec_p13");
-        let mut ext_fx = fx.clone();
-        ext_fx.id = "ec_p5_ext2";
-        ext_fx.prime = 5;
-        ext_fx.extension_degree = 2;
-
-        let curve = EnumeratedCurve::from_fixture(&ext_fx, 2);
+        let fx = find_fixture("ec_p5_ext2");
+        let curve = EnumeratedCurve::from_fixture(fx, 2);
         let rep = HasseHyperderivativeEngine::solve(&curve, 24, 5, 7);
         assert!(rep.crossed_characteristic_p);
         assert!(!rep.classical_factorial_valid);
         assert!(rep.phi_nonzero_verified);
         assert!(rep.vanishing_verified);
-        assert!(rep.bound_n_q >= curve.projective_points as f64);
+        assert_eq!(curve.projective_points, 27);
+        assert_eq!(rep.target_subset_size, 13);
+        assert_eq!(rep.poly_degree, 143);
+        assert!(rep.bound_n_q.unwrap() >= curve.projective_points as f64);
     }
 
     #[test]
@@ -1005,11 +1000,11 @@ mod tests {
         for id in ["ec_p13", "ec_p19_large_m", "ec_p29"] {
             let fx = find_fixture(id);
             let sweep = sweep_feasibility_wedge(fx, 1, None);
-            assert!(sweep.optimal_bound_n_q >= sweep.true_n_q as f64);
+            assert!(sweep.optimal_bound_n_q.unwrap() >= sweep.true_n_q as f64);
             assert!(!sweep.points.is_empty());
         }
         let fx29 = find_fixture("ec_p29");
         let sweep29 = sweep_feasibility_wedge(fx29, 1, None);
-        assert!(sweep29.optimal_bound_n_q < sweep29.trivial_n_q);
+        assert!(sweep29.optimal_bound_n_q.unwrap() < sweep29.trivial_n_q);
     }
 }

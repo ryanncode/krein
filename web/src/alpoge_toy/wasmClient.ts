@@ -24,7 +24,10 @@ export async function ensureWasmReady(): Promise<void> {
       if (typeof init === 'function') {
         await init({ module_or_path: wasmUrl });
       }
-    })();
+    })().catch((err) => {
+      wasmInitPromise = null;
+      throw err;
+    });
   }
   await wasmInitPromise;
 }

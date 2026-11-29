@@ -30,13 +30,16 @@ jobs:
       - name: Install wasm-pack
         run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
 
+      - name: Run Rust Tests
+        run: cargo test
+
       - name: Build WASM
-        run: wasm-pack build --target web
+        run: wasm-pack build --target web --out-dir web/src/wasm
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 20
 
       - name: Install Dependencies
         working-directory: ./web

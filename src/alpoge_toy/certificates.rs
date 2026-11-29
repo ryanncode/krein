@@ -22,7 +22,7 @@ pub struct ZeroMultiplicityCertificate {
     pub deduced_upper_bound: usize,
     pub trivial_bound_n_q: f64,
     pub hasse_upper_n_q: f64,
-    pub bound_n_q: f64,
+    pub bound_n_q: Option<f64>,
     pub crossed_characteristic_p: bool,
     pub classical_factorial_valid: bool,
     pub phi_nonzero_verified: bool,
@@ -34,15 +34,16 @@ impl ZeroMultiplicityCertificate {
     /// Construct a machine-checkable certificate from a verified solver report.
     pub fn from_report(report: &MultiplicitySolveReport) -> Self {
         let branch_degree = if report.genus == 1 { 3 } else { report.genus };
-        let subset_bound = if report.multiplicity_m > 0 {
-            report.poly_degree / report.multiplicity_m
-        } else {
-            usize::MAX
-        };
-        let deduced_upper_bound = if report.genus == 1 {
+        let subset_bound = report
+            .poly_degree
+            .checked_div(report.multiplicity_m)
+            .unwrap_or(0);
+        let deduced_upper_bound = if report.multiplicity_m == 0 {
+            0
+        } else if report.genus == 1 {
             1 + 2 * subset_bound + branch_degree
         } else {
-            1 + (report.prime as usize) * subset_bound
+            1 + (report.prime as usize).saturating_mul(subset_bound)
         };
         Self {
             fixture_id: report.fixture_id.clone(),
@@ -99,7 +100,16 @@ impl ZeroMultiplicityCertificate {
         if !self.vanishing_verified {
             return Err("high-order vanishing on target subset must be verified".into());
         }
-        if self.multiplicity_m * self.subset_size > self.poly_degree {
+        if self.prime.checked_pow(self.extension_degree) != Some(self.field_size) {
+            return Err(format!(
+                "field_size {} does not match {}^{}",
+                self.field_size, self.prime, self.extension_degree
+            ));
+        }
+        let Some(prod) = self.multiplicity_m.checked_mul(self.subset_size) else {
+            return Err("multiplicity_m * subset_size overflowed".into());
+        };
+        if prod > self.poly_degree {
             return Err(format!(
                 "vanishing bound violated: {} * {} > {}",
                 self.multiplicity_m, self.subset_size, self.poly_degree

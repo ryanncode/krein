@@ -304,21 +304,21 @@ pub struct RanksParamsSnapshot {
 
 impl RanksParamsSnapshot {
     pub fn from_kmt(k: usize, m: usize, t: usize) -> Self {
-        let r = k + m - 1;
-        let n_v = r + t;
-        let r_s = m / 2 - 1;
-        let sig_y0 = (k + r_s, r_s + 1);
-        let n_at_m = k + m * (t + 1);
-        let rank_x_prime = r + m * t;
+        let r = k.saturating_add(m).saturating_sub(1);
+        let n_v = r.saturating_add(t);
+        let r_s = (m / 2).saturating_sub(1);
+        let sig_y0 = (k.saturating_add(r_s), r_s.saturating_add(1));
+        let n_at_m = k.saturating_add(m.saturating_mul(t.saturating_add(1)));
+        let rank_x_prime = r.saturating_add(m.saturating_mul(t));
         let invariants_hold = k.is_multiple_of(2)
             && m.is_multiple_of(2)
             && !t.is_multiple_of(2)
             && m >= 2
-            && m + 3 <= k
-            && k + m + 4 <= t
-            && 3 * m < t
-            && sig_y0.0 + sig_y0.1 == r
-            && n_at_m == rank_x_prime + 1;
+            && m.saturating_add(3) <= k
+            && k.saturating_add(m).saturating_add(4) <= t
+            && 3usize.saturating_mul(m) < t
+            && sig_y0.0.checked_add(sig_y0.1) == Some(r)
+            && n_at_m == rank_x_prime.saturating_add(1);
         Self {
             k,
             m,
@@ -444,26 +444,32 @@ pub fn compute_siegel_determinant_contrast(
         }
     }
 
-    let columns_m = box_n.pow(4);
+    let columns_m_u64 = (box_n as u64).saturating_pow(4);
+    let columns_m = columns_m_u64.min(usize::MAX as u64) as usize;
+    let columns_m_f64 = columns_m_u64 as f64;
     let u = (box_n as f64).powf(4.0 / 3.0);
-    // Bound ratio matching Lemma 6 (c0 = 1/(4*97^2), C0 = 192 -> conservative explicit S2/S1 <= 1/H scale
-    // and normalized benchmark bound 1/12 when H >= 12).
-    let s1_low = (columns_m as f64) * (weight_h as f64).powf(2.0 / 3.0) * u / (4.0 * 97.0 * 97.0);
-    let s2_high = 192.0 * (columns_m as f64) * (weight_h as f64).powf(-1.0 / 3.0) * u;
-    let raw_ratio = s2_high / s1_low;
-    // Also track the tight normalized threshold weight_h >= 12 -> 1 / weight_h when H is asymptotic
-    let effective_ratio = raw_ratio.min(1.0 / (weight_h as f64));
-    let contradiction_limit_ratio = 0.75 * (1.0 + effective_ratio);
+    // Explicit Lemma 6 constants: c0 = 1/(4*97^2), C0 = 192 -> S2/S1 <= (192 * 4 * 97^2) / H.
+    // Note: in the asymptotic regime H >> 1, S2/S1 = O(1/H), while the unoptimized explicit
+    // constant 7,226,112 / H only drops below 1/6 (making 3/4 * (1 + S2/S1) < 7/8) for H > 43.3M.
+    let s1_low = columns_m_f64 * (weight_h as f64).powf(2.0 / 3.0) * u / (4.0 * 97.0 * 97.0);
+    let s2_high = 192.0 * columns_m_f64 * (weight_h as f64).powf(-1.0 / 3.0) * u;
+    let raw_ratio = if s1_low > 0.0 {
+        s2_high / s1_low
+    } else {
+        0.0
+    };
+    let contradiction_limit_ratio = 0.75 * (1.0 + raw_ratio);
+    let frobenius_congruence_verified = !admissible.is_empty() && all_congruence_ok;
 
     SiegelDeterminantContrastReport {
         fundamental_discriminant_d: d_sqfree,
         conductor_q: d_sqfree.unsigned_abs(),
         admissible_primes_checked: admissible,
-        frobenius_congruence_verified: all_congruence_ok,
+        frobenius_congruence_verified,
         box_n,
         columns_m,
         weight_h,
-        weight_ratio_s2_over_s1: effective_ratio,
+        weight_ratio_s2_over_s1: raw_ratio,
         contradiction_limit_ratio,
         beats_one_contradiction_threshold: contradiction_limit_ratio < 0.875 + 1e-9,
     }
@@ -474,7 +480,7 @@ fn is_small_prime(n: u64) -> bool {
         return false;
     }
     let mut d = 2u64;
-    while d * d <= n {
+    while d <= n / d {
         if n.is_multiple_of(d) {
             return false;
         }
@@ -558,7 +564,13 @@ mod tests {
         let contrast = compute_siegel_determinant_contrast(-7, 20, 12, 61);
         assert!(!contrast.admissible_primes_checked.is_empty());
         assert!(contrast.frobenius_congruence_verified);
-        assert!(contrast.beats_one_contradiction_threshold);
+        // Unclamped explicit Lemma 6 ratio = (192 * 4 * 97^2) / 12 = 602,176.0 (asymptotic H >> 43.3M needed for < 7/8).
+        assert!((contrast.weight_ratio_s2_over_s1 - 602_176.0).abs() < 1e-6);
+        assert!(!contrast.beats_one_contradiction_threshold);
+        // Square discriminant yields no inert primes and must NOT report verified.
+        let sq = compute_siegel_determinant_contrast(4, 20, 12, 61);
+        assert!(sq.admissible_primes_checked.is_empty());
+        assert!(!sq.frobenius_congruence_verified);
     }
 
     #[test]

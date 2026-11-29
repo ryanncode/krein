@@ -42,7 +42,7 @@ function SolverCard({ title, rep }: { title: string; rep: MultiplicitySolveRepor
         <div>Matrix: {rep.equations} × {rep.unknowns}</div>
         <div>Rank / Null: {rep.matrix_rank} / {rep.nullspace_dim}</div>
         <div>deg(Φ): {rep.phi_nonzero_verified ? rep.poly_degree : '—'}</div>
-        <div>Bound N_q ≤ {Number.isFinite(rep.bound_n_q) ? rep.bound_n_q.toFixed(1) : '∞'}</div>
+        <div>Bound N_q ≤ {rep.bound_n_q !== null && Number.isFinite(rep.bound_n_q) ? rep.bound_n_q.toFixed(1) : '∞'}</div>
         <div>Trivial Bound: {rep.trivial_bound_n_q.toFixed(0)}</div>
         <div>True N_q: {rep.projective_points}</div>
       </div>
@@ -109,7 +109,7 @@ export function FeasibilityWedgePlot({
     if (!data) return [];
     const byM = new Map<number, FeasibilityWedgePoint[]>();
     data.wedge_sweep.points.forEach((pt) => {
-      if (pt.is_feasible && Number.isFinite(pt.bound_n_q)) {
+      if (pt.is_feasible && pt.bound_n_q !== null && Number.isFinite(pt.bound_n_q)) {
         const arr = byM.get(pt.multiplicity_m) ?? [];
         arr.push(pt);
         byM.set(pt.multiplicity_m, arr);
@@ -119,13 +119,16 @@ export function FeasibilityWedgePlot({
     Array.from(byM.entries())
       .sort((a, b) => a[0] - b[0])
       .forEach(([m, pts]) => {
-        const best = pts.reduce((acc, cur) => (cur.bound_n_q < acc.bound_n_q ? cur : acc), pts[0]);
+        const best = pts.reduce(
+          (acc, cur) => ((cur.bound_n_q ?? Infinity) < (acc.bound_n_q ?? Infinity) ? cur : acc),
+          pts[0]
+        );
         out.push({
           m,
-          bestBound: best.bound_n_q,
+          bestBound: Number((best.bound_n_q ?? 0).toFixed(2)),
           optimalA: best.degree_a,
           trivial: data.wedge_sweep.trivial_n_q,
-          hasseUpper: data.wedge_sweep.hasse_upper_n_q,
+          hasseUpper: Number(data.wedge_sweep.hasse_upper_n_q.toFixed(2)),
         });
       });
     return out;
@@ -149,6 +152,17 @@ export function FeasibilityWedgePlot({
   }, [data]);
 
   const siegelM1 = data?.siegel_baseline;
+  const activeFixture = fixtures.find((f) => f.id === fixtureId);
+  const canUseExt2 = activeFixture ? Math.pow(activeFixture.prime, 2) <= 49 : false;
+  const safeExt = canUseExt2 ? Math.min(extensionDegree, 2) : 1;
+  const currentQ = activeFixture ? Math.pow(activeFixture.prime, safeExt) : 29;
+  const maxDegreeA = Math.min(40, Math.max(1, currentQ - 1));
+  const maxMultiplicityM = activeFixture?.curve.kind === 'artin_schreier_quadratic'
+    ? Math.min(currentQ - 1, 16)
+    : Math.min(Math.floor((currentQ - 1) / 2) + 1, currentQ - 1);
+  const hasBlueTiles = Boolean(
+    data?.wedge_sweep.points.some((pt) => pt.is_feasible && pt.beats_trivial && pt.crossed_characteristic_p)
+  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -179,18 +193,18 @@ export function FeasibilityWedgePlot({
             <label htmlFor="st-ext" style={toyStyles.label}>Extension (n)</label>
             <select
               id="st-ext"
-              value={extensionDegree}
+              value={safeExt}
               onChange={(e) => onChangeExtensionDegree(Number(e.target.value))}
               style={toyStyles.input}
             >
               <option value={1}>n = 1</option>
-              <option value={2}>n = 2</option>
+              {canUseExt2 && <option value={2}>n = 2</option>}
             </select>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="st-a" style={toyStyles.label}>x-Degree (A)</label>
-            <input id="st-a" type="number" min={1} max={40} value={degreeA} onChange={(e) => onChangeDegreeA(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '70px' }} />
+            <input id="st-a" type="number" min={1} max={maxDegreeA} value={degreeA} onChange={(e) => onChangeDegreeA(Math.max(1, Math.min(maxDegreeA, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '70px' }} />
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
@@ -200,17 +214,17 @@ export function FeasibilityWedgePlot({
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="st-m" style={toyStyles.label}>Multiplicity (m)</label>
-            <input id="st-m" type="number" min={1} max={24} value={multiplicityM} onChange={(e) => onChangeMultiplicityM(Math.max(1, Math.min(24, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '70px' }} />
+            <input id="st-m" type="number" min={1} max={maxMultiplicityM} value={multiplicityM} onChange={(e) => onChangeMultiplicityM(Math.max(1, Math.min(maxMultiplicityM, Number(e.target.value) || 1)))} style={{ ...toyStyles.input, width: '70px' }} />
           </div>
         </div>
 
         {data && (
           <div style={toyStyles.takeawayBar(data.hasse_report.crossed_characteristic_p ? '#38bdf8' : data.hasse_report.phi_nonzero_verified ? '#10b981' : '#f59e0b')}>
             <strong>Takeaway: </strong>
-            {data.hasse_report.crossed_characteristic_p
+            {data.hasse_report.crossed_characteristic_p && data.hasse_report.bound_n_q !== null
               ? `Multiplicity m = ${multiplicityM} crosses prime characteristic p = ${data.fixture.prime}. Standard 1/k! division fails (highlighted red below), while Lucas hyperderivatives yield a degree-${data.hasse_report.poly_degree} polynomial proving N_q ≤ ${data.hasse_report.bound_n_q.toFixed(1)}.`
-              : data.hasse_report.phi_nonzero_verified
-              ? `Auxiliary polynomial found (deg ${data.hasse_report.poly_degree}), proving N_q ≤ ${data.hasse_report.bound_n_q.toFixed(1)} vs. the trivial bound ${data.hasse_report.trivial_bound_n_q.toFixed(0)}. Click any blue tile in the heatmap below to push m ≥ p.`
+              : data.hasse_report.phi_nonzero_verified && data.hasse_report.bound_n_q !== null
+              ? `Auxiliary polynomial found (deg ${data.hasse_report.poly_degree}), proving N_q ≤ ${data.hasse_report.bound_n_q.toFixed(1)} vs. the trivial bound ${data.hasse_report.trivial_bound_n_q.toFixed(0)}. ${hasBlueTiles ? 'Click any blue tile in the heatmap below to push m ≥ p.' : 'Click tiles in the heatmap below to explore tighter (A, m) bounds (or switch to F₂₅ to cross m ≥ p).'}`
               : `No nonzero auxiliary polynomial at (A=${degreeA}, B=${blocksB}, m=${multiplicityM}) because constraints exceed unknowns. Increase A or B, or click a green/blue tile in the heatmap.`}
           </div>
         )}
@@ -245,7 +259,7 @@ export function FeasibilityWedgePlot({
                   </span>
                 </div>
                 <div style={{ fontSize: '12px', fontFamily: 'monospace', color: '#d4d4d8', lineHeight: 1.55 }}>
-                  <div>Siegel (m = 1): 3/4·(1 + S₂/S₁) = {siegelM1.contradiction_limit_ratio.toFixed(4)}</div>
+                  <div>Siegel (m = 1): explicit S₂/S₁ = {siegelM1.weight_ratio_s2_over_s1.toExponential(2)} (O(1/H) → 0)</div>
                   <div>Curve Stepanov: m·|S_+| = {data.stepanov_root_cost.curve_product_m_s} ≤ deg(Φ) = {data.stepanov_root_cost.poly_degree}</div>
                   <div>Local-ring bound: E ≤ ⌊deg(Φ)/q⌋ = {data.stepanov_root_cost.local_ring_max_order_e} (q = {data.stepanov_root_cost.field_size_q})</div>
                 </div>
@@ -253,17 +267,17 @@ export function FeasibilityWedgePlot({
             )}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '1rem' }}>
             <div style={toyStyles.card}>
               <h4 style={toyStyles.sectionTitle}>Best Point Bound vs. Multiplicity (<InlineMath math="m" />)</h4>
-              <div style={{ width: '100%', height: '250px' }}>
+              <div style={{ width: '100%', height: '265px' }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={ridgeCurveData} margin={{ top: 12, right: 20, bottom: 10, left: 0 }}>
+                  <LineChart data={ridgeCurveData} margin={{ top: 12, right: 20, bottom: 26, left: 4 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#32333f" />
-                    <XAxis dataKey="m" tick={{ fontSize: 11, fill: '#9ca3af' }} label={{ value: 'Multiplicity m', position: 'insideBottom', offset: -4, fill: '#9ca3af', fontSize: 11 }} />
+                    <XAxis dataKey="m" tick={{ fontSize: 11, fill: '#9ca3af' }} label={{ value: 'Multiplicity m', position: 'insideBottom', offset: -12, fill: '#9ca3af', fontSize: 11 }} />
                     <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} domain={['auto', 'auto']} />
                     <Tooltip contentStyle={{ backgroundColor: '#1a1b22', borderColor: '#32333f', color: '#f3f4f6', fontSize: '12px' }} />
-                    <Legend wrapperStyle={{ fontSize: '11px' }} />
+                    <Legend verticalAlign="top" height={24} wrapperStyle={{ fontSize: '11px' }} />
                     <ReferenceLine x={1} stroke="#38bdf8" strokeDasharray="4 4" label={{ value: 'm=1', fill: '#38bdf8', fontSize: 10, position: 'insideTopRight' }} />
                     <ReferenceLine x={data.fixture.prime} stroke="#ef4444" strokeDasharray="4 4" label={{ value: `p=${data.fixture.prime}`, fill: '#ef4444', fontSize: 10, position: 'top' }} />
                     <ReferenceLine y={data.wedge_sweep.trivial_n_q} stroke="#9ca3af" strokeDasharray="3 3" label={{ value: 'Trivial', fill: '#9ca3af', fontSize: 10 }} />
@@ -273,11 +287,11 @@ export function FeasibilityWedgePlot({
                 </ResponsiveContainer>
               </div>
               <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '0.35rem' }}>
-                Optimal parameters: (A*, B*, m*) = ({data.wedge_sweep.optimal_degree_a}, {data.wedge_sweep.optimal_blocks_b}, {data.wedge_sweep.optimal_multiplicity_m}), giving N_q ≤ {data.wedge_sweep.optimal_bound_n_q.toFixed(1)} (√q ≈ {Math.sqrt(data.q).toFixed(2)}).
+                Optimal parameters: (A*, B*, m*) = ({data.wedge_sweep.optimal_degree_a}, {data.wedge_sweep.optimal_blocks_b}, {data.wedge_sweep.optimal_multiplicity_m}), giving N_q ≤ {data.wedge_sweep.optimal_bound_n_q !== null ? data.wedge_sweep.optimal_bound_n_q.toFixed(1) : '∞'} (√q ≈ {Math.sqrt(data.q).toFixed(2)}).
               </div>
             </div>
 
-            <div style={toyStyles.card}>
+            <div style={{ ...toyStyles.card, overflowX: 'auto' }}>
               <h4 style={toyStyles.sectionTitle}>Classical <InlineMath math="1/k!" /> Failure vs. Lucas Hyperderivatives</h4>
               <div style={{ marginBottom: '0.5rem', fontSize: '12px', color: '#cbd5e1' }}>
                 <BlockMath math={`D^{(k)}(X^{${data.classical_vs_lucas[0]?.n_binom ?? data.fixture.prime}}) = \\binom{${data.classical_vs_lucas[0]?.n_binom ?? data.fixture.prime}}{k} \\bmod ${data.fixture.prime}`} />
@@ -315,7 +329,7 @@ export function FeasibilityWedgePlot({
               <h4 style={{ ...toyStyles.sectionTitle, margin: 0 }}>Parameter Sweep: Multiplicity (<InlineMath math="m" />) vs. Degree (<InlineMath math="A" />)</h4>
               <span style={{ fontSize: '11px', color: '#9ca3af', fontFamily: 'monospace' }}>
                 {hoveredCell
-                  ? `(A=${hoveredCell.degree_a}, B=${hoveredCell.blocks_b}, m=${hoveredCell.multiplicity_m}): ${hoveredCell.is_feasible ? `N_q ≤ ${hoveredCell.bound_n_q.toFixed(1)}` : 'Infeasible (2A ≤ m)'}`
+                  ? `(A=${hoveredCell.degree_a}, B=${hoveredCell.blocks_b}, m=${hoveredCell.multiplicity_m}): ${hoveredCell.is_feasible && hoveredCell.bound_n_q !== null ? `N_q ≤ ${hoveredCell.bound_n_q.toFixed(1)}` : 'Infeasible (2A ≤ m)'}`
                   : `Click any cell to run that (A, m); p = ${data.fixture.prime} highlighted`}
               </span>
             </div>
@@ -347,19 +361,19 @@ export function FeasibilityWedgePlot({
                           key={`${m}:${a}`}
                           onMouseEnter={() => setHoveredCell(pt)}
                           onClick={() => {
-                            onChangeDegreeA(a);
-                            onChangeMultiplicityM(m);
-                            if (pt.blocks_b > 0 && pt.blocks_b <= 12) onChangeBlocksB(pt.blocks_b);
+                            onChangeDegreeA(Math.min(a, maxDegreeA));
+                            onChangeMultiplicityM(Math.min(m, maxMultiplicityM));
+                            if (pt.blocks_b > 0) onChangeBlocksB(Math.min(pt.blocks_b, 12));
                           }}
                           style={{
                             height: '16px',
                             background: bg,
-                            opacity: pt.beats_trivial ? Math.max(0.45, Math.min(1, data.wedge_sweep.trivial_n_q / (pt.bound_n_q * 1.15))) : 0.45,
+                            opacity: pt.beats_trivial && pt.bound_n_q !== null ? Math.max(0.45, Math.min(1, data.wedge_sweep.trivial_n_q / (pt.bound_n_q * 1.15))) : 0.45,
                             borderRadius: '2px',
                             cursor: 'pointer',
                             outline: isCurrent ? '2px solid #f59e0b' : isOptimal ? '2px solid #f3f4f6' : 'none',
                           }}
-                          title={`A=${a}, B=${pt.blocks_b}, m=${m}: N_q ≤ ${pt.bound_n_q.toFixed(1)}`}
+                          title={`A=${a}, B=${pt.blocks_b}, m=${m}: N_q ≤ ${pt.bound_n_q !== null ? pt.bound_n_q.toFixed(1) : '∞'}`}
                         />
                       );
                     })}

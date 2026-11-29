@@ -238,9 +238,9 @@ export const LEAN_WITNESS_MANIFEST: LeanWitnessEntry[] = [
     prime: 5,
     extensionDegree: 2,
     multiplicityM: 7,
-    polyDegree: 136,
-    deducedUpperBound: 42,
-    trueProjectivePoints: 32,
+    polyDegree: 143,
+    deducedUpperBound: 44,
+    trueProjectivePoints: 27,
     crossedCharacteristicP: true,
   },
 ];

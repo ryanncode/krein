@@ -137,8 +137,8 @@ export interface MultiplicitySolveReport {
   equations: number;
   matrix_rank: number;
   nullspace_dim: number;
-  bound_n_q: number;
-  slack_to_true_n_q: number;
+  bound_n_q: number | null;
+  slack_to_true_n_q: number | null;
   beats_trivial: boolean;
   crossed_characteristic_p: boolean;
   classical_factorial_valid: boolean;
@@ -164,7 +164,7 @@ export interface ZeroMultiplicityCertificate {
   deduced_upper_bound: number;
   trivial_bound_n_q: number;
   hasse_upper_n_q: number;
-  bound_n_q: number;
+  bound_n_q: number | null;
   crossed_characteristic_p: boolean;
   classical_factorial_valid: boolean;
   phi_nonzero_verified: boolean;
@@ -179,9 +179,9 @@ export interface FeasibilityWedgePoint {
   unknowns: number;
   equations: number;
   is_feasible: boolean;
-  poly_degree_estimate: number;
-  bound_n_q: number;
-  slack_to_true_n_q: number;
+  poly_degree_estimate: number | null;
+  bound_n_q: number | null;
+  slack_to_true_n_q: number | null;
   beats_trivial: boolean;
   crossed_characteristic_p: boolean;
 }
@@ -197,7 +197,7 @@ export interface FeasibilityWedgeSweep {
   optimal_degree_a: number;
   optimal_multiplicity_m: number;
   optimal_blocks_b: number;
-  optimal_bound_n_q: number;
+  optimal_bound_n_q: number | null;
   points: FeasibilityWedgePoint[];
 }
 

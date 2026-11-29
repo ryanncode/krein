@@ -142,7 +142,13 @@ impl FqContext {
         }
         let exp = (self.q() - 1) / 2;
         let r = x.pow_u64(exp);
-        if r == FqElem::one(self.prime, self.degree).with_irred(self.irred) {
+        let one = FqElem {
+            prime: self.prime,
+            degree: self.degree,
+            coeffs: [1, 0, 0],
+            irred: self.irred,
+        };
+        if r == one {
             1
         } else {
             -1
@@ -161,7 +167,12 @@ impl FqElem {
     }
 
     pub fn pow_u64(self, mut exp: u64) -> Self {
-        let mut acc = FqElem::one(self.prime, self.degree).with_irred(self.irred);
+        let mut acc = FqElem {
+            prime: self.prime,
+            degree: self.degree,
+            coeffs: [1, 0, 0],
+            irred: self.irred,
+        };
         let mut base = self;
         while exp > 0 {
             if exp & 1 == 1 {
@@ -296,11 +307,13 @@ pub fn find_irreducible_poly(p: u64, d: u32) -> [u64; 4] {
     match d {
         1 => [0, 1, 0, 0], // x
         2 => {
-            // Try x^2 - c (prefer sparse binomial x^2 + irred[0])
-            for c0 in 1..p {
-                let poly = [c0, 0, 1];
-                if (0..p).all(|x| eval_fp_poly(&poly, x, p) != 0) {
-                    return [c0, 0, 1, 0];
+            // Prefer sparse binomial x^2 + c0, falling back to general x^2 + c1*x + c0 (needed for p = 2: x^2 + x + 1).
+            for c1 in 0..p {
+                for c0 in 1..p {
+                    let poly = [c0, c1, 1];
+                    if (0..p).all(|x| eval_fp_poly(&poly, x, p) != 0) {
+                        return [c0, c1, 1, 0];
+                    }
                 }
             }
             unreachable!("every finite prime field has an irreducible quadratic")

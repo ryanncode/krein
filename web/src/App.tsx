@@ -1,10 +1,30 @@
-import { useState, useMemo } from 'react'
+import { Component, type ReactNode, useState, useMemo } from 'react'
 import 'katex/dist/katex.min.css'
 import { InlineMath, BlockMath } from 'react-katex'
-import init, { run_compute_wasm, run_zero_resonance_wasm } from './wasm/krein.js'
-import wasmUrl from './wasm/krein_bg.wasm?url'
+import { run_compute_wasm, run_zero_resonance_wasm } from './wasm/krein.js'
+import { ensureWasmReady } from './alpoge_toy/wasmClient'
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts'
 import { AlpogeToyTab } from './alpoge_toy/AlpogeToyTab'
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null }
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{ padding: '1.5rem', background: '#450a0a', color: '#fca5a5', border: '1px solid #7f1d1d', borderRadius: '8px', margin: '1rem 0' }}>
+          <strong>Render Error:</strong>
+          <pre style={{ margin: '0.5rem 0 0 0', whiteSpace: 'pre-wrap', overflowX: 'auto' }}>
+            {this.state.error.message}
+          </pre>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
 
 interface GUEDataPoint {
   level: number;
@@ -234,9 +254,7 @@ function App() {
     setResult(null)
     setCurrentPage(1)
     try {
-      if (typeof init === 'function') {
-        await init({ module_or_path: wasmUrl })
-      }
+      await ensureWasmReady()
       const logger = (msg: string) => {
         setLogs(prev => [...prev, msg])
       }
@@ -244,7 +262,7 @@ function App() {
       setResult(res)
     } catch (e: any) {
       console.error(e)
-      setErrorMsg(e.toString() + (e.stack ? '\n' + e.stack : ''))
+      setErrorMsg(e?.toString?.() ?? String(e))
     } finally {
       setLoading(false)
     }
@@ -254,14 +272,12 @@ function App() {
     setResonanceLoading(true)
     setErrorMsg(null)
     try {
-      if (typeof init === 'function') {
-        await init({ module_or_path: wasmUrl })
-      }
+      await ensureWasmReady()
       const data = run_zero_resonance_wasm(primorialBound, 12.0, 52.0, 400, 0.15)
       setResonanceData(data)
     } catch (e: any) {
       console.error(e)
-      setErrorMsg(e.toString())
+      setErrorMsg(e?.toString?.() ?? String(e))
     } finally {
       setResonanceLoading(false)
     }
@@ -354,14 +370,21 @@ function App() {
     })
   }, [resonanceData])
 
+  const filteredRows = useMemo(
+    () => (result ? result.filter(row => showUnobservable || row.is_observable) : []),
+    [result, showUnobservable]
+  )
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / 100))
+
   return (
-    <div style={{ fontFamily: 'system-ui, -apple-system, sans-serif', padding: '2rem', maxWidth: '1200px', margin: '0 auto', color: '#f3f4f6', background: '#1e1e24', minHeight: '100vh' }}>
+    <AppErrorBoundary>
+    <div style={{ fontFamily: 'system-ui, -apple-system, sans-serif', padding: 'clamp(1rem, 3vw, 2rem)', maxWidth: '1200px', margin: '0 auto', color: '#f3f4f6', background: '#1e1e24', minHeight: '100vh' }}>
       <header style={{ borderBottom: '2px solid #3f3f46', marginBottom: '1.5rem', paddingBottom: '1rem' }}>
         <h1 style={{ fontSize: '24px', margin: 0, fontWeight: 700, letterSpacing: '-0.5px', color: '#ffffff' }}>Krein Spectral Explorer</h1>
         <p style={{ margin: '0.5rem 0 1rem 0', color: '#9ca3af', fontSize: '14px', lineHeight: '1.5' }}>
-          Interactive browser workbench for discrete <InlineMath math="J" />-self-adjoint divisibility operators and the Weil explicit formula for Riemann zeta zeros.
+          Interactive browser workbench for discrete <InlineMath math="J" />-self-adjoint divisibility operators, the Weil explicit formula for Riemann zeta zeros, and the Alpöge finite-field GRH prototype.
         </p>
-        <div style={{ display: 'flex', gap: '1rem', fontSize: '13px', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', fontSize: '13px', alignItems: 'center', flexWrap: 'wrap' }}>
           <a href="https://thing.rodeo/tensor-sieve/" target="_blank" rel="noreferrer" style={{ color: '#38bdf8', textDecoration: 'none' }}>Research Article</a>
           <span style={{ color: '#52525b' }}>|</span>
           <a href="https://github.com/ryanncode/krein" target="_blank" rel="noreferrer" style={{ color: '#38bdf8', textDecoration: 'none' }}>Krein Engine (Rust/WASM)</a>
@@ -371,7 +394,7 @@ function App() {
       </header>
 
       {/* Mode Navigation Tabs */}
-      <nav style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem', borderBottom: '1px solid #3f3f46', paddingBottom: '0.75rem' }}>
+      <nav aria-label="Primary workbench views" style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem', borderBottom: '1px solid #3f3f46', paddingBottom: '0.75rem', flexWrap: 'wrap' }}>
         <button
           onClick={() => selectTab('traversal')}
           style={{
@@ -440,7 +463,7 @@ function App() {
 
       {errorMsg && (
         <div style={{ padding: '1rem', background: '#450a0a', color: '#fca5a5', border: '1px solid #7f1d1d', marginBottom: '1.5rem', borderRadius: '4px' }}>
-          <strong>Error:</strong> <pre style={{ margin: 0 }}>{errorMsg}</pre>
+          <strong>Error:</strong> <pre style={{ margin: 0, whiteSpace: 'pre-wrap', overflowX: 'auto' }}>{errorMsg}</pre>
         </div>
       )}
 
@@ -458,7 +481,10 @@ function App() {
                   id="show-unobservable"
                   type="checkbox" 
                   checked={showUnobservable} 
-                  onChange={e => setShowUnobservable(e.target.checked)} 
+                  onChange={e => {
+                    setShowUnobservable(e.target.checked)
+                    setCurrentPage(1)
+                  }} 
                   style={{ cursor: 'pointer' }}
                 />
               </label>
@@ -500,6 +526,8 @@ function App() {
                   }}>
                     {Math.abs(beta - 0.5) < 0.001
                       ? 'β = 1/2 (Critical)'
+                      : beta < 0.5
+                      ? 'β < 1/2'
                       : beta >= 11 / 12
                       ? 'β ≥ 11/12'
                       : beta >= 7 / 8
@@ -657,20 +685,20 @@ function App() {
                     ))}
                   </tbody>
                 </table>
-                {result.filter(row => showUnobservable || row.is_observable).length > 100 && (
+                {filteredRows.length > 100 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem', color: '#9ca3af', fontSize: '12px', borderTop: '1px solid #3f3f46' }}>
                     <button 
-                      disabled={currentPage === 1}
+                      disabled={currentPage <= 1}
                       onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                      style={{ padding: '0.25rem 0.75rem', background: '#374151', color: currentPage === 1 ? '#4b5563' : '#f3f4f6', border: 'none', borderRadius: '4px', cursor: currentPage === 1 ? 'not-allowed' : 'pointer' }}
+                      style={{ padding: '0.25rem 0.75rem', background: '#374151', color: currentPage <= 1 ? '#6b7280' : '#f3f4f6', border: 'none', borderRadius: '4px', cursor: currentPage <= 1 ? 'not-allowed' : 'pointer' }}
                     >
                       Previous
                     </button>
-                    <span>Page {currentPage} of {Math.ceil(result.filter(row => showUnobservable || row.is_observable).length / 100)} (Total: {result.filter(row => showUnobservable || row.is_observable).length} nodes)</span>
+                    <span>Page {Math.min(currentPage, totalPages)} of {totalPages} (Total: {filteredRows.length} nodes)</span>
                     <button 
-                      disabled={currentPage === Math.ceil(result.filter(row => showUnobservable || row.is_observable).length / 100)}
-                      onClick={() => setCurrentPage(prev => Math.min(Math.ceil(result.filter(row => showUnobservable || row.is_observable).length / 100), prev + 1))}
-                      style={{ padding: '0.25rem 0.75rem', background: '#374151', color: currentPage === Math.ceil(result.filter(row => showUnobservable || row.is_observable).length / 100) ? '#4b5563' : '#f3f4f6', border: 'none', borderRadius: '4px', cursor: currentPage === Math.ceil(result.filter(row => showUnobservable || row.is_observable).length / 100) ? 'not-allowed' : 'pointer' }}
+                      disabled={currentPage >= totalPages}
+                      onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                      style={{ padding: '0.25rem 0.75rem', background: '#374151', color: currentPage >= totalPages ? '#6b7280' : '#f3f4f6', border: 'none', borderRadius: '4px', cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer' }}
                     >
                       Next
                     </button>
@@ -810,7 +838,7 @@ function App() {
               Analytic and automorphic proofs of zero-free regions for the Riemann zeta function establish where zeros cannot lie by using positivity inequalities on <InlineMath math="L" />-functions. Those arguments leave a separate question open: the <strong>Hilbert–Pólya conjecture</strong> asks for a linear operator whose eigenvalues are the imaginary ordinates <InlineMath math="\gamma_n" /> of the non-trivial zeros, explaining why their spacing follows the Gaussian Unitary Ensemble (GUE) of quantum chaos.
             </p>
             <p style={{ marginBottom: 0 }}>
-              This application pairs two computational tools with a companion Lean 4 library (<code style={codeStyle}>tensor-sieve</code>). Tab 1 constructs finite-dimensional <InlineMath math="J" />-self-adjoint operators (<InlineMath math="JC = C^*J" />) on divisibility slices of composite integers and measures their eigenvalue spacing ratio <InlineMath math="\langle r \rangle" />. Tab 2 evaluates the classical Weil explicit formula over prime powers so you can inspect the zero locations <InlineMath math="\gamma_1 \dots \gamma_{10}" /> directly alongside the operator experiments.
+              This application pairs three computational tools with a companion Lean 4 library (<code style={codeStyle}>tensor-sieve</code>). Tab 1 constructs finite-dimensional <InlineMath math="J" />-self-adjoint operators (<InlineMath math="JC = C^*J" />) on divisibility slices of composite integers and measures their eigenvalue spacing ratio <InlineMath math="\langle r \rangle" />. Tab 2 evaluates the classical Weil explicit formula over prime powers so you can inspect the zero locations <InlineMath math="\gamma_1 \dots \gamma_{10}" /> directly alongside the operator experiments. Tab 3 (<strong>GRH Prototype</strong>) reconstructs the finite-field testbed from Alpöge&apos;s <code style={codeStyle}>remark.pdf</code> (path-quadric Parseval sweeps, high-multiplicity Stepanov/Hasse solvers across <InlineMath math="m \ge p" />, finite Weil dual pairs, and checked Lean 4 witnesses).
             </p>
           </div>
 
@@ -863,6 +891,7 @@ function App() {
         </div>
       )}
     </div>
+    </AppErrorBoundary>
   )
 }
 

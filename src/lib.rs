@@ -32,7 +32,7 @@ pub enum SpectralRegime {
 }
 
 pub fn classify_regime(beta: f64) -> SpectralRegime {
-    if (beta - 0.5).abs() < 1e-4 {
+    if !beta.is_finite() || (beta - 0.5).abs() < 1e-4 {
         SpectralRegime::CriticalLine
     } else if beta >= 11.0 / 12.0 {
         SpectralRegime::OpenAIElevenTwelfthsZone
@@ -131,7 +131,7 @@ pub fn compute_weil_zero_resonance(
     steps: usize,
     sigma: f64,
 ) -> Vec<ZeroResonancePoint> {
-    let p_bound = std::cmp::max(primorial_bound, 30);
+    let p_bound = primorial_bound.clamp(30, 20_000);
     let mut sieve = vec![true; (p_bound + 1) as usize];
     sieve[0] = false;
     if p_bound >= 1 { sieve[1] = false; }
@@ -172,7 +172,7 @@ pub fn compute_weil_zero_resonance(
         }
     }
 
-    let step_count = std::cmp::max(steps, 100);
+    let step_count = steps.clamp(100, 20_000);
     let dt = (t_max - t_min) / (step_count - 1) as f64;
     let mut raw_density = Vec::with_capacity(step_count);
     let pi = std::f64::consts::PI;
@@ -230,9 +230,14 @@ pub fn run_zero_resonance_wasm(
     t_max: f64,
     steps: usize,
     sigma: f64,
-) -> JsValue {
+) -> Result<JsValue, JsValue> {
+    console_error_panic_hook::set_once();
+    if !t_min.is_finite() || !t_max.is_finite() || !sigma.is_finite() || t_max <= t_min || sigma <= 0.0 {
+        return Err(JsValue::from_str("Invalid resonance scan parameters: require finite t_min < t_max and sigma > 0"));
+    }
     let points = compute_weil_zero_resonance(primorial_bound, t_min, t_max, steps, sigma);
-    serde_wasm_bindgen::to_value(&points).unwrap()
+    serde_wasm_bindgen::to_value(&points)
+        .map_err(|err| JsValue::from_str(&format!("Serialization error: {}", err)))
 }
 
 fn distinct_prime_factors(mut n: u64) -> Vec<u64> {
@@ -244,8 +249,8 @@ fn distinct_prime_factors(mut n: u64) -> Vec<u64> {
         while n % 2 == 0 { n /= 2; }
     }
     
-    let mut i = 3;
-    while i * i <= n {
+    let mut i = 3u64;
+    while i <= n / i {
         if n % i == 0 {
             factors.push(i);
             while n % i == 0 { n /= i; }
@@ -273,8 +278,8 @@ fn count_factors(mut n: u64) -> u32 {
     
     while n % 2 == 0 { count += 1; n /= 2; }
     
-    let mut i = 3;
-    while i * i <= n {
+    let mut i = 3u64;
+    while i <= n / i {
         while n % i == 0 {
             count += 1;
             n /= i;
@@ -329,8 +334,8 @@ fn krein_scalar_mul(c: i64, v: KreinCoord) -> KreinCoord { KreinCoord(c * v.0, c
 fn min_fac(n: u64) -> u64 {
     if n <= 1 { return 1; }
     if n % 2 == 0 { return 2; }
-    let mut i = 3;
-    while i * i <= n {
+    let mut i = 3u64;
+    while i <= n / i {
         if n % i == 0 { return i; }
         i += 2;
     }
@@ -387,16 +392,26 @@ fn next_slice(slice: &[u64]) -> Vec<u64> {
 }
 
 #[wasm_bindgen]
-pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, time_t: f64, log_cb: &js_sys::Function) -> JsValue {
+pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, time_t: f64, log_cb: &js_sys::Function) -> Result<JsValue, JsValue> {
     console_error_panic_hook::set_once();
     
     let log = |msg: &str| {
         let _ = log_cb.call1(&JsValue::null(), &JsValue::from_str(msg));
     };
 
-    log(&format!("Initializing True Operator.lean Discrete Kinematics over Krein Space"));
+    log("Initializing True Operator.lean Discrete Kinematics over Krein Space");
     
-    let start_val = start_val_str.parse::<u64>().unwrap_or(27720000);
+    let start_val = start_val_str
+        .trim()
+        .parse::<u64>()
+        .map_err(|_| JsValue::from_str(&format!("Invalid starting integer '{}': expected a positive integer <= {}", start_val_str, u64::MAX)))?;
+    if start_val < 2 {
+        return Err(JsValue::from_str("Starting integer must be >= 2"));
+    }
+    if !beta.is_finite() || !time_t.is_finite() {
+        return Err(JsValue::from_str("beta and time_t must be finite numbers"));
+    }
+    let max_steps = max_steps.clamp(1, 64);
     log(&format!("Starting Semantic Address Root: {}", start_val));
     
     let regime = classify_regime(beta);
@@ -471,7 +486,11 @@ pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, 
                 count_spacing += 1.0;
             }
         }
-        let mean_spacing = if count_spacing > 0.0 { sum_spacing / count_spacing } else { 1.0 };
+        let mean_spacing = if count_spacing > 0.0 && sum_spacing > 1e-12 {
+            sum_spacing / count_spacing
+        } else {
+            1.0
+        };
         
 
         for (current_idx, &x) in slice.iter().enumerate() {
@@ -532,7 +551,8 @@ pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, 
     
     log(&format!("Traversal complete. Extracted {} points from the emission spectrum.", data.len()));
     
-    serde_wasm_bindgen::to_value(&data).unwrap()
+    serde_wasm_bindgen::to_value(&data)
+        .map_err(|err| JsValue::from_str(&format!("Serialization error: {}", err)))
 }
 
 /// Build the diagonal Krein parity matrix `J`, Hermitian matrix `H`, and
@@ -647,7 +667,7 @@ mod tests {
 
     #[test]
     fn test_unobservable_states_exist() {
-        let mut slice = vec![30, 20, 42, 70]; // Example nodes
+        let slice = vec![30, 20, 42, 70]; // Example nodes
         
         let size = slice.len();
         let mut mat_real = DMatrix::from_element(size * 2, size * 2, 0.0);

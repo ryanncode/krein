@@ -6,7 +6,7 @@ export const run_compute_wasm: (a: number, b: number, c: number, d: number, e: n
 export const run_finite_theta_wasm: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number, number, number];
 export const run_path_quadric_wasm: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const run_stepanov_sweep_wasm: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
-export const run_zero_resonance_wasm: (a: number, b: number, c: number, d: number, e: number) => any;
+export const run_zero_resonance_wasm: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
 export const wasm_bindgen__convert__closures_____invoke__h6d88c33cb9854d57: (a: number, b: number, c: any) => [number, number];
 export const wasm_bindgen__convert__closures_____invoke__h614e2c42420373d2: (a: number, b: number, c: any, d: any) => void;
 export const __wbindgen_malloc: (a: number, b: number) => number;

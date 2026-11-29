@@ -132,7 +132,7 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '1rem' }}>
             <div style={toyStyles.card}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
                 <h4 style={{ ...toyStyles.sectionTitle, margin: 0 }}>Iterated Theta Chain SVD</h4>
@@ -243,14 +243,14 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
                   <div style={{ color: '#cbd5e1', fontSize: '11px', marginTop: '0.2rem' }}>Yields ⌊a/p⌋ + ⌊a/p³⌋ + … factors.</div>
                 </div>
               </div>
-              <div style={{ width: '100%', height: '205px' }}>
+              <div style={{ width: '100%', height: '225px' }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={cmChartData} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
+                  <LineChart data={cmChartData} margin={{ top: 8, right: 16, bottom: 26, left: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#32333f" />
-                    <XAxis dataKey="order" tick={{ fontSize: 11, fill: '#9ca3af' }} label={{ value: 'Iteration Order a', position: 'insideBottom', offset: -4, fill: '#9ca3af', fontSize: 11 }} />
+                    <XAxis dataKey="order" tick={{ fontSize: 11, fill: '#9ca3af' }} label={{ value: 'Iteration Order a', position: 'insideBottom', offset: -12, fill: '#9ca3af', fontSize: 11 }} />
                     <YAxis tick={{ fontSize: 11, fill: '#9ca3af' }} />
                     <Tooltip contentStyle={{ backgroundColor: '#1a1b22', borderColor: '#32333f', color: '#f3f4f6', fontSize: '12px' }} />
-                    <Legend wrapperStyle={{ fontSize: '11px' }} />
+                    <Legend verticalAlign="top" height={24} wrapperStyle={{ fontSize: '11px' }} />
                     <Line type="monotone" dataKey="exact" name="Exact discrete exponent" stroke="#38bdf8" strokeWidth={2} />
                     <Line type="monotone" dataKey="asymptotic" name="Continuous estimate" stroke="#a78bfa" strokeDasharray="4 4" dot={false} />
                   </LineChart>
@@ -320,7 +320,7 @@ export function FiniteThetaPanel({ config, onChangeConfig }: FiniteThetaPanelPro
             </div>
 
             <div style={{ marginTop: '0.75rem', fontSize: '12px', color: '#9ca3af' }}>
-              Biquadratic Siegel Check (<InlineMath math={`K = \\mathbb{Q}(\\sqrt{${data.siegel_contrast.fundamental_discriminant_d}}, \\sqrt{2})`} />): verified <InlineMath math="\theta^p \equiv g_p(\theta) \pmod p" /> at {data.siegel_contrast.admissible_primes_checked.length} primes, giving contradiction limit <InlineMath math={`\\frac{3}{4}(1 + S_2/S_1) = ${data.siegel_contrast.contradiction_limit_ratio.toFixed(4)} < \\frac{7}{8}`} />.
+              Biquadratic Siegel Check (<InlineMath math={`K = \\mathbb{Q}(\\sqrt{${data.siegel_contrast.fundamental_discriminant_d}}, \\sqrt{2})`} />): verified <InlineMath math="\theta^p \equiv g_p(\theta) \pmod p" /> at {data.siegel_contrast.admissible_primes_checked.length} primes; explicit Lemma 6 ratio at <InlineMath math={`H = ${data.siegel_contrast.weight_h}`} /> is <InlineMath math={`S_2/S_1 = ${data.siegel_contrast.weight_ratio_s2_over_s1.toExponential(2)}`} /> (asymptotic <InlineMath math="S_2/S_1 = O(1/H) \to 0" /> drives <InlineMath math="\frac{3}{4}(1 + S_2/S_1) \to \frac{3}{4} < \frac{7}{8}" />).
             </div>
 
             <details style={{ marginTop: '0.75rem' }}>

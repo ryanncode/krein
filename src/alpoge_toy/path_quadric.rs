@@ -176,6 +176,8 @@ pub fn evaluate_path_quadric_sweep(curve: &EnumeratedCurve, k_max: usize) -> Vec
     let m = curve.trace_m as i128;
     let qf = q as f64;
     let sqrt_q = qf.sqrt();
+    let t_inf = t.iter().map(|&v| v.unsigned_abs() as f64).fold(0.0f64, f64::max);
+    let t_l2 = t.iter().map(|&v| (v as f64) * (v as f64)).sum::<f64>().sqrt();
     let mut results = Vec::with_capacity(k_max - 1);
 
     for k in 2..=k_max {
@@ -196,7 +198,12 @@ pub fn evaluate_path_quadric_sweep(curve: &EnumeratedCurve, k_max: usize) -> Vec
         let qn_from_fourier = (m_pow_k as f64) + r_sum.re;
         let residual = (q_times_n as f64 - qn_from_fourier).abs();
 
-        let parseval_bound = (qf - 1.0) * qf.powf((k as f64 + 1.0) / 2.0);
+        // Generalized Parseval envelope: (q - 1) * q^(k/2) * ||t||_inf^(k-1) * ||t||_2.
+        // Reduces to <= (q - 1) * q^((k+1)/2) when ||t||_inf <= 1 (Weierstrass curves).
+        let parseval_bound = (qf - 1.0)
+            * qf.powf((k as f64) / 2.0)
+            * t_inf.powi((k - 1) as i32)
+            * t_l2;
         let abs_r = r_sum.re.abs();
         let parseval_ratio = if parseval_bound > 0.0 {
             abs_r / parseval_bound
@@ -365,7 +372,21 @@ pub fn compare_complete_vs_path_quadric(
     let r_path = q_times_n_path - m_pow_k;
     let r_complete = q_times_n_complete - m_pow_k;
     let qf = q as f64;
-    let env = (qf - 1.0) * qf.powf((k as f64 + 1.0) / 2.0);
+    let t_inf = curve
+        .trace_values
+        .iter()
+        .map(|&v| v.unsigned_abs() as f64)
+        .fold(0.0f64, f64::max);
+    let t_l2 = curve
+        .trace_values
+        .iter()
+        .map(|&v| (v as f64) * (v as f64))
+        .sum::<f64>()
+        .sqrt();
+    let env = (qf - 1.0)
+        * qf.powf((k as f64) / 2.0)
+        * t_inf.powi((k - 1) as i32)
+        * t_l2;
 
     Some(CompleteGraphComparison {
         k,
@@ -447,20 +468,29 @@ mod tests {
 
     #[test]
     fn test_path_quadric_identity_and_parseval_across_canonical_fixtures() {
-        for fx in CANONICAL_FIXTURES.iter().take(4) {
-            let c1 = EnumeratedCurve::from_fixture(fx, 1);
-            let sweep = evaluate_path_quadric_sweep(&c1, 8);
+        for fx in CANONICAL_FIXTURES.iter() {
+            let c1 = EnumeratedCurve::from_fixture(fx, fx.extension_degree);
+            let k_max = if c1.field.q() <= 19 { 8 } else { 6 };
+            let sweep = evaluate_path_quadric_sweep(&c1, k_max);
             for pt in &sweep {
+                let tol = 1e-6_f64.max(1e-11 * (pt.q_times_n.unsigned_abs() as f64));
                 assert!(
-                    pt.identity_residual < 1e-6,
-                    "qN = M^k + R residual {} too large on {} k={}",
+                    pt.identity_residual < tol,
+                    "qN = M^k + R residual {} too large (tol {}) on {} k={}",
                     pt.identity_residual,
+                    tol,
                     pt.fixture_id,
                     pt.k
                 );
-                assert!(pt.r_imag_residual < 1e-6);
-                assert!(pt.parseval_ratio <= 1.0 + 1e-9);
-                assert!((pt.q_times_n as f64 - (pt.m_pow_k as f64 + pt.r_remainder)).abs() < 1e-6);
+                assert!(pt.r_imag_residual < tol);
+                assert!(
+                    pt.parseval_ratio <= 1.0 + 1e-9,
+                    "parseval_ratio {} > 1 on {} k={}",
+                    pt.parseval_ratio,
+                    pt.fixture_id,
+                    pt.k
+                );
+                assert!((pt.q_times_n as f64 - (pt.m_pow_k as f64 + pt.r_remainder)).abs() < tol);
             }
         }
     }

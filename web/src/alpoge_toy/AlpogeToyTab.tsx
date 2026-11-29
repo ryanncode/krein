@@ -108,16 +108,16 @@ export function AlpogeToyTab() {
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <label htmlFor="preset-select" style={toyStyles.label}>Experiment:</label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', maxWidth: '100%' }}>
+            <label htmlFor="alpoge-preset-select" style={toyStyles.label}>Experiment:</label>
             <select
-              id="preset-select"
+              id="alpoge-preset-select"
               value={activePresetId}
               onChange={(e) => {
                 const chosen = TOY_PRESETS.find((p) => p.id === e.target.value);
                 if (chosen) applyPreset(chosen);
               }}
-              style={{ ...toyStyles.input, minWidth: '250px' }}
+              style={{ ...toyStyles.input, minWidth: 'min(250px, 100%)', maxWidth: '100%' }}
             >
               {TOY_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -163,8 +163,23 @@ export function AlpogeToyTab() {
           return (
             <button
               key={tab.id}
+              ref={active ? (el) => el?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) : undefined}
               onClick={() => {
                 setSubTab(tab.id);
+                if (tab.id === 'stepanov') {
+                  const fx = fixtures.find((f) => f.id === fixtureId);
+                  const maxExt = fx && Math.pow(fx.prime, 2) <= 49 ? 2 : 1;
+                  const nextExt = Math.min(extensionDegree, maxExt);
+                  if (nextExt !== extensionDegree) setExtensionDegree(nextExt);
+                  if (fx) {
+                    const nextQ = Math.pow(fx.prime, nextExt);
+                    if (degreeA >= nextQ) setDegreeA(Math.max(1, nextQ - 1));
+                    const maxM = fx.curve.kind === 'elliptic_weierstrass'
+                      ? Math.min(Math.floor((nextQ - 1) / 2) + 1, nextQ - 1)
+                      : Math.min(nextQ - 1, 16);
+                    if (multiplicityM > maxM) setMultiplicityM(Math.max(1, maxM));
+                  }
+                }
                 syncUrl(tab.id, tab.id === 'lean_manifest' ? undefined : activePresetId);
               }}
               style={{
@@ -200,7 +215,8 @@ export function AlpogeToyTab() {
           kMax={kMax}
           onChangeFixtureId={(id) => {
             setFixtureId(id);
-            if (id === 'ec_p5_ext2') setExtensionDegree(2);
+            const fx = fixtures.find((f) => f.id === id);
+            setExtensionDegree(fx ? fx.extension_degree : 1);
           }}
           onChangeExtensionDegree={setExtensionDegree}
           onChangeKMax={setKMax}
@@ -217,9 +233,30 @@ export function AlpogeToyTab() {
           multiplicityM={multiplicityM}
           onChangeFixtureId={(id) => {
             setFixtureId(id);
-            if (id === 'ec_p5_ext2') setExtensionDegree(2);
+            const fx = fixtures.find((f) => f.id === id);
+            const nextExt = fx && Math.pow(fx.prime, fx.extension_degree) <= 49 ? fx.extension_degree : 1;
+            setExtensionDegree(nextExt);
+            if (fx) {
+              const nextQ = Math.pow(fx.prime, nextExt);
+              if (degreeA >= nextQ) setDegreeA(Math.max(1, nextQ - 1));
+              const maxM = fx.curve.kind === 'elliptic_weierstrass'
+                ? Math.min(Math.floor((nextQ - 1) / 2) + 1, nextQ - 1)
+                : Math.min(nextQ - 1, 16);
+              if (multiplicityM > maxM) setMultiplicityM(Math.max(1, maxM));
+            }
           }}
-          onChangeExtensionDegree={setExtensionDegree}
+          onChangeExtensionDegree={(n) => {
+            setExtensionDegree(n);
+            const fx = fixtures.find((f) => f.id === fixtureId);
+            if (fx) {
+              const nextQ = Math.pow(fx.prime, n);
+              if (degreeA >= nextQ) setDegreeA(Math.max(1, nextQ - 1));
+              const maxM = fx.curve.kind === 'elliptic_weierstrass'
+                ? Math.min(Math.floor((nextQ - 1) / 2) + 1, nextQ - 1)
+                : Math.min(nextQ - 1, 16);
+              if (multiplicityM > maxM) setMultiplicityM(Math.max(1, maxM));
+            }
+          }}
           onChangeDegreeA={setDegreeA}
           onChangeBlocksB={setBlocksB}
           onChangeMultiplicityM={setMultiplicityM}
