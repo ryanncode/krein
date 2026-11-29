@@ -1,12 +1,12 @@
 # krein
 
-`krein` is an interactive Rust/WebAssembly web app for experimenting with matrices built from integer prime factorizations and comparing their spectra against the zeros of the Riemann zeta function.
+`krein` is an interactive Rust/WebAssembly web app for experimenting with discrete arithmetic operators, the Weil explicit formula for Riemann zeta zeros, and the finite-field toy setting (`AlpogeToy`) from Levent Alpöge's `remark.pdf`.
 
-The non-trivial zeros of the Riemann zeta function repel one another like the eigenvalues of random complex Hermitian matrices from the Gaussian Unitary Ensemble (GUE). This app lets you inspect discrete arithmetic matrices in the browser to see when prime-factor couplings produce level repulsion, and it includes a separate prime-sum scanner that locates the first 10 Riemann zeta zeros directly from prime powers. The algebraic symmetries and eigenvalue reality theorems for the discrete matrices are formally proved in Lean 4 in [tensor-sieve](https://github.com/ryanncode/tensor-sieve).
+The algebraic symmetries, Krein eigenvalue reality theorems, and finite-field Weil/Stepanov/Parseval bounds are formally proved in Lean 4 in [tensor-sieve](https://github.com/ryanncode/tensor-sieve).
 
 ## Quick Start
 
-Start the local web app (requires Node.js v18+):
+Start the local web app (requires Node.js v20+):
 
 ```bash
 cd web
@@ -16,25 +16,34 @@ npm run dev
 
 Vite serves the interface at `http://localhost:5173/krein/`.
 
-Run the Rust unit tests:
+Rebuild the WebAssembly bindings from Rust (requires `wasm-pack` and the `wasm32-unknown-unknown` target):
+
+```bash
+wasm-pack build --target web --out-dir web/src/wasm
+```
+
+Run the Rust unit tests (29 tests covering `src/lib.rs` and `src/alpoge_toy/`):
 
 ```bash
 cargo test
 ```
 
-The test suite verifies $J^2 = I$, $H^* = H$, and $JC = C^*J$ across multiple divisor slices, and checks both the spacing-ratio classifier and the Weil peak locations against $\gamma_1 \dots \gamma_5$.
+The test suite verifies $J^2 = I$, $H^* = H$, and $JC = C^*J$ across divisor slices, the spacing-ratio classifier, the Weil explicit-formula peaks against $\gamma_1 \dots \gamma_5$, and the full `alpoge_toy` suite (finite-field arithmetic over $\mathbb{F}_{p^n}$, curve point counts, path-quadric Parseval sweeps, dual Hasse/Frobenius–Wronskian Stepanov solvers, JSON witness round-trips, finite Weil seesaw unitarity, and Katz CM / Siegel-zero diagnostics).
 
 ## What the App Does
 
-The first tab takes a starting composite integer (such as `27,720,000` or one of the primorial presets) and a traversal depth. The WebAssembly engine repeatedly divides integers in the current layer by each of their distinct prime factors to form horizontal divisor slices where every node shares the same prime-factor count $\Omega(x)$. On the active slice, the engine builds a Hermitian matrix $H$ from shared prime factors and factorization distances, multiplies by the parity matrix $J = \mathrm{diag}((-1)^{\Omega(x)})$ to form $C = JH$, and diagonalizes $C$. It then computes the adjacent eigenvalue spacing ratio $\langle r \rangle$ so you can compare the spectrum against uncorrelated Poisson spectra (`0.3863`), time-reversal-symmetric GOE spectra (`0.5307`), and complex Hermitian GUE spectra (`0.5996`).
-
-Within any single horizontal slice, $\Omega(x)$ is constant, so $J = \pm I$ and $C = \pm H$ always has purely real eigenvalues. Genuinely indefinite Krein spaces containing both $+1$ and $-1$ parity sectors, where eigenvalues can split into complex conjugate pairs on isotropic eigenvectors, appear when combining adjacent levels of opposite parity (tested in `tensor-sieve/scripts/adelic_operator_probe.py`).
-
-The second tab runs an independent calculation based on the Weil explicit formula. Summing Gaussian-damped cosine waves over prime powers up to a chosen cutoff produces sharp peaks at the imaginary parts $\gamma_1, \dots, \gamma_{10}$ of the Riemann zeta zeros ($\gamma_1 \approx 14.13$, $\gamma_2 \approx 21.02$, and so on), plotted over certified LMFDB reference values. The third tab provides an in-app mathematical guide covering the matrix construction and spacing statistics.
+1. **Tab 1 — Slice Operator & Spacing (`src/lib.rs`):** Takes a starting composite integer (such as `27,720,000` or one of the primorial presets) and a traversal depth, builds the Hermitian coherence matrix $H$ and $J$-self-adjoint operator $C = JH$ on each horizontal divisor slice, diagonalizes $C$, and computes the adjacent eigenvalue spacing ratio $\langle r \rangle$ against Poisson (`0.3863`), GOE (`0.5307`), and GUE (`0.5996`) benchmarks. On any single horizontal slice, $\Omega(x)$ is constant so $J = \pm I$ and eigenvalues are purely real; indefinite mixed-parity slices are probed in `tensor-sieve/scripts/adelic_operator_probe.py`.
+2. **Tab 2 — Weil Explicit Formula (`src/lib.rs`):** Evaluates a Gaussian-damped cosine sum over prime powers up to a chosen prime cutoff (with prime powers capped at $100{,}000$) to locate the first 10 Riemann zeta zero heights $\gamma_1 \dots \gamma_{10}$ against certified LMFDB reference values.
+3. **Tab 3 — GRH Prototype / `AlpogeToy` (`src/alpoge_toy/`):** Interactive finite-field lab with URL deep-linking (`?tab=alpoge_toy&preset=...`) covering:
+   - **Weil Bounds ($qN_k = M^k + R_k$):** Path-quadric double sums, generalized Parseval convergence envelopes, and multi-$n$ Frobenius extension towers across canonical elliptic and Artin–Schreier curves.
+   - **Stepanov ($m \ge p$) & Siegel:** Dual Hasse hyperderivative and Frobenius–Wronskian auxiliary-polynomial solvers, 2D $(A, m)$ feasibility wedge sweeps, and classical $1/k!$ vs. Lucas hyperderivative breakdowns at $k \ge p$.
+   - **Dual Pairs & Integer Gaps:** Finite Weil Fourier/chirp unitarity and seesaw chains, $O(2, \mathbb{F}_p)$ dual pairs, Katz $p$-nilpotent CM derivations, and biquadratic Siegel-zero Frobenius congruence checks.
+   - **Lean 4 Proofs:** Manifest of the kernel-verified `AlpogeToy` theorems and checked curve witnesses (`ec_p29`, `ec_p5_ext2`) linking directly to `tensor-sieve`.
+4. **Tab 4 — Mathematical Guide:** In-app reference covering the matrix construction, Krein spaces, spacing statistics, and finite-field engines.
 
 ## Mathematical Definitions
 
-All numerical routines live in [src/lib.rs](src/lib.rs). For positive integers $a$ and $b$ with prime-power exponents $v_p(a)$ and $v_p(b)$, the factor count and $p$-adic L1 distance are
+Core slice-operator and explicit-formula routines live in [src/lib.rs](src/lib.rs); finite-field curves, path-quadric Parseval sweeps, Stepanov solvers, certificates, and finite Weil theta routines live in [src/alpoge_toy/](src/alpoge_toy/). For positive integers $a$ and $b$ with prime-power exponents $v_p(a)$ and $v_p(b)$, the factor count and $p$-adic L1 distance are
 
 $$\Omega(a) = \sum_p v_p(a), \qquad d(a, b) = \sum_p |v_p(a) - v_p(b)|.$$
 

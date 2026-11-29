@@ -435,6 +435,12 @@ pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, 
         // A complex matrix M = A + iB corresponds to a real block matrix [A, -B; B, A]
         let size = slice.len();
         let eig_size = std::cmp::min(size, 150);
+        if size > eig_size {
+            log(&format!(
+                "Level ω = {}: {} slice nodes; truncating spectral diagonalization and emitted rows to {} modes.",
+                w, size, eig_size
+            ));
+        }
         let mut mat_real = DMatrix::from_element(eig_size * 2, eig_size * 2, 0.0);
         for i in 0..eig_size {
             let a = slice[i];
@@ -493,7 +499,7 @@ pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, 
         };
         
 
-        for (current_idx, &x) in slice.iter().enumerate() {
+        for (current_idx, &x) in slice.iter().take(eig_size).enumerate() {
             let deg = count_factors(x);
             let amp = cross_branch_amplitude(x, x).re;
             
@@ -512,8 +518,9 @@ pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, 
             // The observer is bound to the positive-definite subspace. 
             // Exceptional points (broken PT-symmetry) emerge as complex conjugate pairs,
             // and negative real eigenvalues represent negative-norm ghost states.
-            let complex_im = if current_idx < eigenvalues.len() { eigenvalues[current_idx].im } else { 0.0 };
-            let real_re = if current_idx < eigenvalues.len() { eigenvalues[current_idx].re } else { 1.0 };
+            let eig_val = eigenvalues.get(current_idx).copied().unwrap_or(Complex::new(0.0, 0.0));
+            let complex_im = eig_val.im;
+            let real_re = eig_val.re;
             let is_observable = real_re > 0.0 && complex_im.abs() < 1e-10;
             
             // Thermodynamic Phase Transition Metrics (Wei et al.)
