@@ -28,7 +28,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
 
 interface GUEDataPoint {
   level: number;
-  x: number;
+  x: string;
   amplitude: number;
   local_degree: number;
   jammed: number;
@@ -54,6 +54,30 @@ const codeStyle = {
   padding: '0.15rem 0.3rem',
   borderRadius: '4px',
   fontSize: '12px'
+}
+
+const U64_MAX_BIGINT = 18446744073709551615n;
+
+function validateStartInteger(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return 'Enter an integer N from 2 to 18446744073709551615.';
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return `Invalid N "${trimmed}": digits 0–9 only (2 to 18446744073709551615).`;
+  }
+  try {
+    const parsed = BigInt(trimmed);
+    if (parsed < 2n) {
+      return `N must be at least 2 (got ${trimmed}).`;
+    }
+    if (parsed > U64_MAX_BIGINT) {
+      return 'N exceeds max supported uint64 (18446744073709551615).';
+    }
+  } catch {
+    return `Invalid integer "${trimmed}".`;
+  }
+  return null;
 }
 
 function getInitialTab(): 'traversal' | 'resonance' | 'alpoge_toy' | 'theory' {
@@ -88,6 +112,8 @@ function App() {
   const [result, setResult] = useState<GUEDataPoint[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [startValError, setStartValError] = useState<string | null>(null)
+  const [resonanceError, setResonanceError] = useState<string | null>(null)
   const [logs, setLogs] = useState<string[]>([])
   const [beta, setBeta] = useState<number>(0.5)
   const [timeT, setTimeT] = useState<number>(14.134)
@@ -248,18 +274,27 @@ function App() {
   }
 
   const handleCompute = async () => {
+    const fieldErr = validateStartInteger(startVal)
+    setStartValError(fieldErr)
+    if (fieldErr) {
+      setErrorMsg(null)
+      return
+    }
+    if (!Number.isFinite(maxSteps) || !Number.isFinite(beta) || !Number.isFinite(timeT)) {
+      setErrorMsg('Slice Depth, Weight Exponent (β), and Phase Parameter (t) must be finite numbers.')
+      return
+    }
     setLoading(true)
     setErrorMsg(null)
     setLogs([])
-    setResult(null)
-    setCurrentPage(1)
     try {
       await ensureWasmReady()
       const logger = (msg: string) => {
         setLogs(prev => [...prev, msg])
       }
-      const res = await run_compute_wasm(startVal, maxSteps, beta, timeT, logger)
+      const res = await run_compute_wasm(startVal.trim(), maxSteps, beta, timeT, logger)
       setResult(res)
+      setCurrentPage(1)
     } catch (e: any) {
       console.error(e)
       setErrorMsg(e?.toString?.() ?? String(e))
@@ -270,14 +305,14 @@ function App() {
 
   const handleScanZeros = async () => {
     setResonanceLoading(true)
-    setErrorMsg(null)
+    setResonanceError(null)
     try {
       await ensureWasmReady()
       const data = run_zero_resonance_wasm(primorialBound, 12.0, 52.0, 400, 0.15)
       setResonanceData(data)
     } catch (e: any) {
       console.error(e)
-      setErrorMsg(e?.toString?.() ?? String(e))
+      setResonanceError(e?.toString?.() ?? String(e))
     } finally {
       setResonanceLoading(false)
     }
@@ -461,12 +496,6 @@ function App() {
         </button>
       </nav>
 
-      {errorMsg && (
-        <div style={{ padding: '1rem', background: '#450a0a', color: '#fca5a5', border: '1px solid #7f1d1d', marginBottom: '1.5rem', borderRadius: '4px' }}>
-          <strong>Error:</strong> <pre style={{ margin: 0, whiteSpace: 'pre-wrap', overflowX: 'auto' }}>{errorMsg}</pre>
-        </div>
-      )}
-
       {/* TAB 1: SLICE OPERATOR */}
       {activeTab === 'traversal' && (
         <div>
@@ -490,16 +519,33 @@ function App() {
               </label>
             </div>
 
-            <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                 <label htmlFor="start-val" style={{ fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', color: '#9ca3af' }}>Starting Integer (N)</label>
                 <input 
                   id="start-val"
                   type="text" 
                   value={startVal} 
-                  onChange={e => setStartVal(e.target.value)}
-                  style={{ padding: '0.5rem', border: '1px solid #4b5563', width: '180px', fontFamily: 'monospace', background: '#1e1e24', color: '#f3f4f6', borderRadius: '4px' }}
+                  aria-invalid={startValError !== null}
+                  aria-describedby="start-val-help"
+                  onChange={e => {
+                    const nextVal = e.target.value
+                    setStartVal(nextVal)
+                    setStartValError(validateStartInteger(nextVal))
+                  }}
+                  style={{ padding: '0.5rem', border: `1px solid ${startValError ? '#ef4444' : '#4b5563'}`, width: '195px', fontFamily: 'monospace', background: '#1e1e24', color: '#f3f4f6', borderRadius: '4px' }}
                 />
+                <span
+                  id="start-val-help"
+                  style={{
+                    fontSize: '11px',
+                    color: startValError ? '#fca5a5' : '#9ca3af',
+                    maxWidth: '220px',
+                    lineHeight: 1.35,
+                  }}
+                >
+                  {startValError ?? 'Integer 2 to 18446744073709551615'}
+                </span>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
@@ -566,6 +612,7 @@ function App() {
                     if(e.target.value) {
                       const [val, depth] = e.target.value.split(',');
                       setStartVal(val);
+                      setStartValError(validateStartInteger(val));
                       setMaxSteps(Number(depth));
                     }
                   }}
@@ -584,11 +631,17 @@ function App() {
               <button 
                 onClick={handleCompute} 
                 disabled={loading}
-                style={{ padding: '0.55rem 1.5rem', background: '#38bdf8', color: '#0f172a', border: 'none', fontWeight: 600, cursor: loading ? 'not-allowed' : 'pointer', borderRadius: '4px' }}
+                style={{ alignSelf: 'center', marginTop: '0.4rem', padding: '0.55rem 1.5rem', background: '#38bdf8', color: '#0f172a', border: 'none', fontWeight: 600, cursor: loading ? 'not-allowed' : 'pointer', borderRadius: '4px' }}
               >
                 {loading ? 'Computing Spectrum...' : 'Run Operator'}
               </button>
             </div>
+            {errorMsg && (
+              <div role="alert" style={{ padding: '0.75rem 1rem', background: '#450a0a', color: '#fca5a5', border: '1px solid #7f1d1d', borderRadius: '4px', fontSize: '13px' }}>
+                <strong>Run failed (previous results preserved):</strong>{' '}
+                <pre style={{ margin: '0.25rem 0 0 0', whiteSpace: 'pre-wrap', overflowX: 'auto' }}>{errorMsg}</pre>
+              </div>
+            )}
           </section>
 
           <div style={{ marginBottom: '1.5rem', padding: '1rem 1.25rem', background: '#1e1e24', borderLeft: '4px solid #059669', color: '#d4d4d8', fontSize: '13px', lineHeight: '1.6', borderRadius: '0 8px 8px 0' }}>
@@ -603,8 +656,8 @@ function App() {
             </ul>
           </div>
 
-          {logs.length > 0 && !result && (
-            <div style={{ padding: '1rem', background: '#2a2b36', border: '1px solid #3f3f46', fontFamily: 'monospace', fontSize: '12px', color: '#9ca3af', height: '160px', overflowY: 'auto', borderRadius: '4px', marginBottom: '1.5rem' }}>
+          {loading && logs.length > 0 && (
+            <div style={{ padding: '1rem', background: '#2a2b36', border: '1px solid #3f3f46', fontFamily: 'monospace', fontSize: '12px', color: '#9ca3af', height: '140px', overflowY: 'auto', borderRadius: '4px', marginBottom: '1.5rem' }}>
               {logs.map((log, i) => <div key={i}>{log}</div>)}
             </div>
           )}
@@ -745,6 +798,12 @@ function App() {
                 </button>
               </div>
             </div>
+
+            {resonanceError && (
+              <div role="alert" style={{ marginBottom: '1rem', padding: '0.75rem 1rem', background: '#450a0a', color: '#fca5a5', border: '1px solid #7f1d1d', borderRadius: '4px', fontSize: '13px' }}>
+                <strong>Error:</strong> <pre style={{ margin: '0.25rem 0 0 0', whiteSpace: 'pre-wrap', overflowX: 'auto' }}>{resonanceError}</pre>
+              </div>
+            )}
 
             {resonanceData && (
               <div>

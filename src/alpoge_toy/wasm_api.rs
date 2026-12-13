@@ -404,10 +404,10 @@ pub fn build_stepanov_sweep_payload(
         return Err("extension_degree must be 1, 2, or 3".into());
     }
     if degree_a == 0 || blocks_b == 0 || multiplicity_m == 0 {
-        return Err("degree_a, blocks_b, and multiplicity_m must all be >= 1".into());
+        return Err("x-degree A, Frobenius blocks B, and multiplicity m must all be >= 1".into());
     }
     if degree_a > 40 || blocks_b > 12 {
-        return Err("degree_a <= 40 and blocks_b <= 12 required for responsive WASM Gaussian elimination".into());
+        return Err("x-degree A <= 40 and Frobenius blocks B <= 12 required for responsive WASM Gaussian elimination".into());
     }
     let fx = resolve_fixture(fixture_id)?;
     let q = fx
@@ -419,8 +419,8 @@ pub fn build_stepanov_sweep_payload(
     }
     if degree_a >= q as usize {
         return Err(format!(
-            "degree_a ({}) must be strictly less than q ({}) so x^a and x^(q*b) remain carry-free",
-            degree_a, q
+            "x-degree A ({}) must be under {} (q = {}) so x^A and x^(q·B) remain carry-free",
+            degree_a, q, q
         ));
     }
     match fx.curve {
@@ -428,8 +428,8 @@ pub fn build_stepanov_sweep_payload(
             let max_ell_m = ((q as usize - 1) / 2 + 1).min(q as usize - 1);
             if multiplicity_m > max_ell_m {
                 return Err(format!(
-                    "for elliptic curves over F_{}, multiplicity_m must satisfy 1 <= m <= {}",
-                    q, max_ell_m
+                    "for elliptic curves over F_{}, multiplicity m ({}) must satisfy 1 <= m <= {}",
+                    q, multiplicity_m, max_ell_m
                 ));
             }
         }
@@ -437,8 +437,8 @@ pub fn build_stepanov_sweep_payload(
             let max_as_m = (q as usize - 1).min(16);
             if multiplicity_m > max_as_m {
                 return Err(format!(
-                    "for Artin-Schreier curves over F_{}, multiplicity_m must satisfy 1 <= m <= {}",
-                    q, max_as_m
+                    "for Artin-Schreier curves over F_{}, multiplicity m ({}) must satisfy 1 <= m <= {}",
+                    q, multiplicity_m, max_as_m
                 ));
             }
         }
@@ -718,6 +718,18 @@ mod tests {
         assert!(!ext2.hasse_report.classical_factorial_valid);
         assert!(ext2.certificate.is_some());
         assert!(ext2.classical_vs_lucas.iter().any(|r| r.k == 5 && !r.factorial_defined && r.lucas_mod_p == 1));
+        assert!(
+            ext2.wedge_sweep.optimal_bound_n_q.unwrap() > ext2.hasse_report.bound_n_q.unwrap()
+                && ext2.hasse_report.bound_n_q.unwrap() > ext2.wronskian_report.bound_n_q.unwrap()
+        );
+
+        let p19_default = build_stepanov_sweep_payload("ec_p19_large_m", 1, 10, 2, 3).expect("ec_p19 stepanov preset");
+        assert!(p19_default.hasse_report.phi_nonzero_verified);
+        assert!(build_stepanov_sweep_payload("ec_p13", 1, 10, 2, 3).is_ok());
+        assert!(build_stepanov_sweep_payload("ec_p17_cm", 1, 10, 2, 3).is_ok());
+
+        let err = build_stepanov_sweep_payload("ec_p19_large_m", 1, 25, 4, 6).unwrap_err();
+        assert!(err.contains("x-degree A (25) must be under 19"), "unexpected error: {}", err);
     }
 
     #[test]

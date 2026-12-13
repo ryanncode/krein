@@ -12,6 +12,43 @@ const DEFAULT_THETA_CONFIG: NonNullable<ToyPreset['thetaConfig']> = TOY_PRESETS.
   (p) => p.thetaConfig
 )!.thetaConfig!;
 
+const DEFAULT_STEPANOV_PARAMS = {
+  degreeA: 10,
+  blocksB: 2,
+  multiplicityM: 3,
+} as const;
+
+function sanitizeStepanovParams(
+  fx: CurveFixture | undefined,
+  desiredExt: number,
+  a: number,
+  b: number,
+  m: number
+): { extensionDegree: number; degreeA: number; blocksB: number; multiplicityM: number } {
+  const maxExt = fx && Math.pow(fx.prime, 2) <= 49 ? 2 : 1;
+  const nextExt = Math.max(1, Math.min(maxExt, desiredExt));
+  if (!fx) {
+    return {
+      extensionDegree: nextExt,
+      degreeA: Math.max(1, Math.min(40, a)),
+      blocksB: Math.max(1, Math.min(12, b)),
+      multiplicityM: Math.max(1, m),
+    };
+  }
+  const nextQ = Math.pow(fx.prime, nextExt);
+  const maxA = Math.min(40, Math.max(1, nextQ - 1));
+  const maxM =
+    fx.curve.kind === 'elliptic_weierstrass'
+      ? Math.min(Math.floor((nextQ - 1) / 2) + 1, nextQ - 1)
+      : Math.min(nextQ - 1, 16);
+  return {
+    extensionDegree: nextExt,
+    degreeA: Math.max(1, Math.min(maxA, a)),
+    blocksB: Math.max(1, Math.min(12, b)),
+    multiplicityM: Math.max(1, Math.min(maxM, m)),
+  };
+}
+
 function readInitialPreset(): ToyPreset {
   if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
@@ -44,9 +81,11 @@ export function AlpogeToyTab() {
   const [extensionDegree, setExtensionDegree] = useState<number>(initialPreset.extensionDegree);
   const [kMax, setKMax] = useState<number>(initialPreset.kMax ?? 8);
 
-  const [degreeA, setDegreeA] = useState<number>(initialPreset.degreeA ?? 25);
-  const [blocksB, setBlocksB] = useState<number>(initialPreset.blocksB ?? 4);
-  const [multiplicityM, setMultiplicityM] = useState<number>(initialPreset.multiplicityM ?? 6);
+  const [degreeA, setDegreeA] = useState<number>(initialPreset.degreeA ?? DEFAULT_STEPANOV_PARAMS.degreeA);
+  const [blocksB, setBlocksB] = useState<number>(initialPreset.blocksB ?? DEFAULT_STEPANOV_PARAMS.blocksB);
+  const [multiplicityM, setMultiplicityM] = useState<number>(
+    initialPreset.multiplicityM ?? DEFAULT_STEPANOV_PARAMS.multiplicityM
+  );
 
   const [thetaConfig, setThetaConfig] = useState<NonNullable<ToyPreset['thetaConfig']>>(
     initialPreset.thetaConfig ?? DEFAULT_THETA_CONFIG
@@ -54,7 +93,17 @@ export function AlpogeToyTab() {
 
   useEffect(() => {
     fetchToyFixtures()
-      .then((list) => setFixtures(list))
+      .then((list) => {
+        if (subTab === 'stepanov') {
+          const fx = list.find((f) => f.id === fixtureId);
+          const next = sanitizeStepanovParams(fx, extensionDegree, degreeA, blocksB, multiplicityM);
+          setExtensionDegree(next.extensionDegree);
+          setDegreeA(next.degreeA);
+          setBlocksB(next.blocksB);
+          setMultiplicityM(next.multiplicityM);
+        }
+        setFixtures(list);
+      })
       .catch((err) => setInitError(err?.toString() ?? 'Failed to load finite-field fixtures'));
   }, []);
 
@@ -71,11 +120,23 @@ export function AlpogeToyTab() {
     setActivePresetId(preset.id);
     setSubTab(preset.subTab);
     setFixtureId(preset.fixtureId);
-    setExtensionDegree(preset.extensionDegree);
     if (preset.kMax !== undefined) setKMax(preset.kMax);
-    if (preset.degreeA !== undefined) setDegreeA(preset.degreeA);
-    if (preset.blocksB !== undefined) setBlocksB(preset.blocksB);
-    if (preset.multiplicityM !== undefined) setMultiplicityM(preset.multiplicityM);
+    const fx = fixtures.find((f) => f.id === preset.fixtureId);
+    const desiredA = preset.degreeA ?? DEFAULT_STEPANOV_PARAMS.degreeA;
+    const desiredB = preset.blocksB ?? DEFAULT_STEPANOV_PARAMS.blocksB;
+    const desiredM = preset.multiplicityM ?? DEFAULT_STEPANOV_PARAMS.multiplicityM;
+    if (preset.subTab === 'stepanov') {
+      const next = sanitizeStepanovParams(fx, preset.extensionDegree, desiredA, desiredB, desiredM);
+      setExtensionDegree(next.extensionDegree);
+      setDegreeA(next.degreeA);
+      setBlocksB(next.blocksB);
+      setMultiplicityM(next.multiplicityM);
+    } else {
+      setExtensionDegree(preset.extensionDegree);
+      setDegreeA(desiredA);
+      setBlocksB(desiredB);
+      setMultiplicityM(desiredM);
+    }
     if (preset.thetaConfig) setThetaConfig(preset.thetaConfig);
     syncUrl(preset.subTab, preset.id);
   };
@@ -168,17 +229,11 @@ export function AlpogeToyTab() {
                 setSubTab(tab.id);
                 if (tab.id === 'stepanov') {
                   const fx = fixtures.find((f) => f.id === fixtureId);
-                  const maxExt = fx && Math.pow(fx.prime, 2) <= 49 ? 2 : 1;
-                  const nextExt = Math.min(extensionDegree, maxExt);
-                  if (nextExt !== extensionDegree) setExtensionDegree(nextExt);
-                  if (fx) {
-                    const nextQ = Math.pow(fx.prime, nextExt);
-                    if (degreeA >= nextQ) setDegreeA(Math.max(1, nextQ - 1));
-                    const maxM = fx.curve.kind === 'elliptic_weierstrass'
-                      ? Math.min(Math.floor((nextQ - 1) / 2) + 1, nextQ - 1)
-                      : Math.min(nextQ - 1, 16);
-                    if (multiplicityM > maxM) setMultiplicityM(Math.max(1, maxM));
-                  }
+                  const next = sanitizeStepanovParams(fx, extensionDegree, degreeA, blocksB, multiplicityM);
+                  setExtensionDegree(next.extensionDegree);
+                  setDegreeA(next.degreeA);
+                  setBlocksB(next.blocksB);
+                  setMultiplicityM(next.multiplicityM);
                 }
                 syncUrl(tab.id, tab.id === 'lean_manifest' ? undefined : activePresetId);
               }}
@@ -234,28 +289,20 @@ export function AlpogeToyTab() {
           onChangeFixtureId={(id) => {
             setFixtureId(id);
             const fx = fixtures.find((f) => f.id === id);
-            const nextExt = fx && Math.pow(fx.prime, fx.extension_degree) <= 49 ? fx.extension_degree : 1;
-            setExtensionDegree(nextExt);
-            if (fx) {
-              const nextQ = Math.pow(fx.prime, nextExt);
-              if (degreeA >= nextQ) setDegreeA(Math.max(1, nextQ - 1));
-              const maxM = fx.curve.kind === 'elliptic_weierstrass'
-                ? Math.min(Math.floor((nextQ - 1) / 2) + 1, nextQ - 1)
-                : Math.min(nextQ - 1, 16);
-              if (multiplicityM > maxM) setMultiplicityM(Math.max(1, maxM));
-            }
+            const desiredExt = fx && Math.pow(fx.prime, fx.extension_degree) <= 49 ? fx.extension_degree : 1;
+            const next = sanitizeStepanovParams(fx, desiredExt, degreeA, blocksB, multiplicityM);
+            setExtensionDegree(next.extensionDegree);
+            setDegreeA(next.degreeA);
+            setBlocksB(next.blocksB);
+            setMultiplicityM(next.multiplicityM);
           }}
           onChangeExtensionDegree={(n) => {
-            setExtensionDegree(n);
             const fx = fixtures.find((f) => f.id === fixtureId);
-            if (fx) {
-              const nextQ = Math.pow(fx.prime, n);
-              if (degreeA >= nextQ) setDegreeA(Math.max(1, nextQ - 1));
-              const maxM = fx.curve.kind === 'elliptic_weierstrass'
-                ? Math.min(Math.floor((nextQ - 1) / 2) + 1, nextQ - 1)
-                : Math.min(nextQ - 1, 16);
-              if (multiplicityM > maxM) setMultiplicityM(Math.max(1, maxM));
-            }
+            const next = sanitizeStepanovParams(fx, n, degreeA, blocksB, multiplicityM);
+            setExtensionDegree(next.extensionDegree);
+            setDegreeA(next.degreeA);
+            setBlocksB(next.blocksB);
+            setMultiplicityM(next.multiplicityM);
           }}
           onChangeDegreeA={setDegreeA}
           onChangeBlocksB={setBlocksB}

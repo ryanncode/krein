@@ -14,6 +14,9 @@ export const TOY_PRESETS: ToyPreset[] = [
     fixtureId: 'ec_p19_large_m',
     extensionDegree: 1,
     kMax: 8,
+    degreeA: 10,
+    blocksB: 2,
+    multiplicityM: 3,
   },
   {
     id: 'preset_ec_p29_quadric',
@@ -28,6 +31,9 @@ export const TOY_PRESETS: ToyPreset[] = [
     fixtureId: 'ec_p29',
     extensionDegree: 1,
     kMax: 8,
+    degreeA: 25,
+    blocksB: 4,
+    multiplicityM: 6,
   },
   {
     id: 'preset_ec_p13',
@@ -42,6 +48,9 @@ export const TOY_PRESETS: ToyPreset[] = [
     fixtureId: 'ec_p13',
     extensionDegree: 1,
     kMax: 8,
+    degreeA: 10,
+    blocksB: 2,
+    multiplicityM: 3,
   },
   {
     id: 'preset_ec_p17_cm',
@@ -56,6 +65,9 @@ export const TOY_PRESETS: ToyPreset[] = [
     fixtureId: 'ec_p17_cm',
     extensionDegree: 1,
     kMax: 8,
+    degreeA: 10,
+    blocksB: 2,
+    multiplicityM: 3,
   },
   {
     id: 'preset_f25_crossing',
@@ -101,6 +113,9 @@ export const TOY_PRESETS: ToyPreset[] = [
     subTab: 'finite_theta',
     fixtureId: 'ec_p13',
     extensionDegree: 1,
+    degreeA: 10,
+    blocksB: 2,
+    multiplicityM: 3,
     thetaConfig: {
       prime: 5,
       extensionDegree: 1,

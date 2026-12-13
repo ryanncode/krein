@@ -5,9 +5,17 @@ use nalgebra::DMatrix;
 
 pub mod alpoge_toy;
 
+fn serialize_u64_as_string<S: serde::Serializer>(
+    val: &u64,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&val.to_string())
+}
+
 #[derive(Serialize)]
 pub struct GUEDataPoint {
     pub level: u32,
+    #[serde(serialize_with = "serialize_u64_as_string")]
     pub x: u64,
     pub amplitude: f64,
     pub local_degree: u32,
@@ -240,55 +248,138 @@ pub fn run_zero_resonance_wasm(
         .map_err(|err| JsValue::from_str(&format!("Serialization error: {}", err)))
 }
 
-fn distinct_prime_factors(mut n: u64) -> Vec<u64> {
-    let mut factors = Vec::new();
-    if n <= 1 { return factors; }
-    
-    if n % 2 == 0 {
-        factors.push(2);
-        while n % 2 == 0 { n /= 2; }
-    }
-    
-    let mut i = 3u64;
-    while i <= n / i {
-        if n % i == 0 {
-            factors.push(i);
-            while n % i == 0 { n /= i; }
-        }
-        i += 2;
-    }
-    
-    if n > 1 { factors.push(n); }
-    factors
+const SMALL_PRIMES: [u64; 12] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37];
+
+fn mul_mod_u64(a: u64, b: u64, m: u64) -> u64 {
+    (((a as u128) * (b as u128)) % (m as u128)) as u64
 }
 
-fn p_adic_valuation(mut n: u64, p: u64) -> u32 {
-    if p <= 1 || n == 0 { return 0; }
-    let mut count = 0;
-    while n % p == 0 {
-        count += 1;
-        n /= p;
+fn pow_mod_u64(mut base: u64, mut exp: u64, m: u64) -> u64 {
+    let mut res = 1u64 % m;
+    base %= m;
+    while exp > 0 {
+        if exp & 1 == 1 {
+            res = mul_mod_u64(res, base, m);
+        }
+        base = mul_mod_u64(base, base, m);
+        exp >>= 1;
     }
-    count
+    res
 }
 
-fn count_factors(mut n: u64) -> u32 {
-    if n <= 1 { return 0; }
-    let mut count = 0;
-    
-    while n % 2 == 0 { count += 1; n /= 2; }
-    
-    let mut i = 3u64;
-    while i <= n / i {
-        while n % i == 0 {
-            count += 1;
-            n /= i;
-        }
-        i += 2;
+/// Deterministic Miller-Rabin primality test valid for all 64-bit unsigned integers.
+fn is_prime_u64(n: u64) -> bool {
+    if n < 2 {
+        return false;
     }
-    
-    if n > 1 { count += 1; }
-    count
+    for &p in &SMALL_PRIMES {
+        if n == p {
+            return true;
+        }
+        if n.is_multiple_of(p) {
+            return false;
+        }
+    }
+    let s = (n - 1).trailing_zeros();
+    let d = (n - 1) >> s;
+    for &a in &SMALL_PRIMES {
+        if a >= n {
+            break;
+        }
+        let mut x = pow_mod_u64(a, d, n);
+        if x == 1 || x == n - 1 {
+            continue;
+        }
+        let mut composite = true;
+        for _ in 1..s {
+            x = mul_mod_u64(x, x, n);
+            if x == n - 1 {
+                composite = false;
+                break;
+            }
+        }
+        if composite {
+            return false;
+        }
+    }
+    true
+}
+
+fn pollard_rho_u64(n: u64) -> u64 {
+    if n.is_multiple_of(2) {
+        return 2;
+    }
+    let step = |x: u64, c: u64| -> u64 {
+        ((((x as u128) * (x as u128)) + (c as u128)) % (n as u128)) as u64
+    };
+    for c in 1u64.. {
+        let mut x = (c % (n - 1)) + 1;
+        let mut y = x;
+        let mut d = 1u64;
+        while d == 1 {
+            x = step(x, c);
+            y = step(step(y, c), c);
+            d = gcd(x.abs_diff(y), n);
+        }
+        if d < n {
+            return d;
+        }
+    }
+    n
+}
+
+fn factorize_with_multiplicity(mut n: u64) -> Vec<(u64, u32)> {
+    if n <= 1 {
+        return Vec::new();
+    }
+    let mut raw_primes = Vec::new();
+    for &p in &SMALL_PRIMES {
+        while n.is_multiple_of(p) {
+            raw_primes.push(p);
+            n /= p;
+        }
+    }
+    if n > 1 {
+        let mut stack = vec![n];
+        while let Some(cur) = stack.pop() {
+            if cur <= 1 {
+                continue;
+            }
+            if is_prime_u64(cur) {
+                raw_primes.push(cur);
+            } else {
+                let d = pollard_rho_u64(cur);
+                stack.push(d);
+                stack.push(cur / d);
+            }
+        }
+    }
+    raw_primes.sort_unstable();
+    let mut out: Vec<(u64, u32)> = Vec::with_capacity(raw_primes.len());
+    for p in raw_primes {
+        if let Some(last) = out.last_mut() {
+            if last.0 == p {
+                last.1 += 1;
+                continue;
+            }
+        }
+        out.push((p, 1));
+    }
+    out
+}
+
+fn distinct_prime_factors(n: u64) -> Vec<u64> {
+    factorize_with_multiplicity(n)
+        .into_iter()
+        .map(|(p, _)| p)
+        .collect()
+}
+
+fn count_factors(n: u64) -> u32 {
+    factorize_with_multiplicity(n)
+        .into_iter()
+        .map(|(_, e)| e)
+        .sum()
 }
 
 fn gcd(mut a: u64, mut b: u64) -> u64 {
@@ -304,22 +395,35 @@ fn shared_semantic_root(a: u64, b: u64) -> u64 {
     gcd(a, b)
 }
 
-
 fn valuation_divergence(a: u64, b: u64) -> u32 {
-    let primes_a = distinct_prime_factors(a);
-    let primes_b = distinct_prime_factors(b);
-    let mut all_primes = primes_a;
-    for pb in primes_b {
-        if !all_primes.contains(&pb) {
-            all_primes.push(pb);
+    let fa = factorize_with_multiplicity(a);
+    let fb = factorize_with_multiplicity(b);
+    let (mut i, mut j) = (0usize, 0usize);
+    let mut div = 0u32;
+    while i < fa.len() && j < fb.len() {
+        match fa[i].0.cmp(&fb[j].0) {
+            std::cmp::Ordering::Less => {
+                div += fa[i].1;
+                i += 1;
+            }
+            std::cmp::Ordering::Greater => {
+                div += fb[j].1;
+                j += 1;
+            }
+            std::cmp::Ordering::Equal => {
+                div += fa[i].1.abs_diff(fb[j].1);
+                i += 1;
+                j += 1;
+            }
         }
     }
-    
-    let mut div = 0;
-    for p in all_primes {
-        let va = p_adic_valuation(a, p);
-        let vb = p_adic_valuation(b, p);
-        div += if va > vb { va - vb } else { vb - va };
+    while i < fa.len() {
+        div += fa[i].1;
+        i += 1;
+    }
+    while j < fb.len() {
+        div += fb[j].1;
+        j += 1;
     }
     div
 }
@@ -327,28 +431,14 @@ fn valuation_divergence(a: u64, b: u64) -> u32 {
 #[derive(Clone, Copy)]
 struct KreinCoord(i64, i64);
 
-fn krein_j(v: KreinCoord) -> KreinCoord { KreinCoord(v.1, v.0) }
 fn krein_bilin(u: KreinCoord, v: KreinCoord) -> i64 { u.0 * v.0 - u.1 * v.1 }
 fn krein_scalar_mul(c: i64, v: KreinCoord) -> KreinCoord { KreinCoord(c * v.0, c * v.1) }
 
-fn min_fac(n: u64) -> u64 {
-    if n <= 1 { return 1; }
-    if n % 2 == 0 { return 2; }
-    let mut i = 3u64;
-    while i <= n / i {
-        if n % i == 0 { return i; }
-        i += 2;
-    }
-    n
-}
-
 fn address_to_krein_unit(n: u64) -> KreinCoord {
-    if n > 1 {
-        let m_fac = min_fac(n);
-        let parent = address_to_krein_unit(n / m_fac);
-        krein_j(parent)
-    } else {
+    if count_factors(n).is_multiple_of(2) {
         KreinCoord(1, 0)
+    } else {
+        KreinCoord(0, 1)
     }
 }
 
@@ -391,46 +481,61 @@ fn next_slice(slice: &[u64]) -> Vec<u64> {
     next_nodes
 }
 
-#[wasm_bindgen]
-pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, time_t: f64, log_cb: &js_sys::Function) -> Result<JsValue, JsValue> {
-    console_error_panic_hook::set_once();
-    
-    let log = |msg: &str| {
-        let _ = log_cb.call1(&JsValue::null(), &JsValue::from_str(msg));
-    };
-
-    log("Initializing True Operator.lean Discrete Kinematics over Krein Space");
-    
-    let start_val = start_val_str
-        .trim()
-        .parse::<u64>()
-        .map_err(|_| JsValue::from_str(&format!("Invalid starting integer '{}': expected a positive integer <= {}", start_val_str, u64::MAX)))?;
+/// Pure-Rust slice-operator driver separated from `JsValue` serialization for testing.
+pub fn compute_slice_spectrum(
+    start_val_str: &str,
+    max_steps: u32,
+    beta: f64,
+    time_t: f64,
+    log: &mut dyn FnMut(&str),
+) -> Result<Vec<GUEDataPoint>, String> {
+    let trimmed = start_val_str.trim();
+    let start_val = trimmed.parse::<u64>().map_err(|_| {
+        format!(
+            "Invalid starting integer '{}': expected a whole number between 2 and {}",
+            trimmed,
+            u64::MAX
+        )
+    })?;
     if start_val < 2 {
-        return Err(JsValue::from_str("Starting integer must be >= 2"));
+        return Err(format!(
+            "Starting integer must be >= 2 (got {}, max {})",
+            start_val,
+            u64::MAX
+        ));
     }
     if !beta.is_finite() || !time_t.is_finite() {
-        return Err(JsValue::from_str("beta and time_t must be finite numbers"));
+        return Err("beta and time_t must be finite numbers".to_string());
     }
+
+    log("Initializing True Operator.lean Discrete Kinematics over Krein Space");
     let max_steps = max_steps.clamp(1, 64);
     log(&format!("Starting Semantic Address Root: {}", start_val));
-    
+
     let regime = classify_regime(beta);
     let is_classically_certified = matches!(
         regime,
         SpectralRegime::OpenAISevenEighthsZone | SpectralRegime::OpenAIElevenTwelfthsZone
     );
-    log(&format!("Operating Regime: {:?} (Classically Certified: {})", regime, is_classically_certified));
-    
+    log(&format!(
+        "Operating Regime: {:?} (Classically Certified: {})",
+        regime, is_classically_certified
+    ));
+
     let mut data: Vec<GUEDataPoint> = Vec::new();
     let mut slice = vec![start_val];
     let mut n = 0;
-    
+
     while n < max_steps {
-        if slice.is_empty() { break; }
-        if slice.iter().all(|&x| x <= 1) { break; }
-        
-        let w = if slice.is_empty() { 0 } else { count_factors(slice[0]) };
-        
+        if slice.is_empty() {
+            break;
+        }
+        if slice.iter().all(|&x| x <= 1) {
+            break;
+        }
+
+        let w = count_factors(slice[0]);
+
         // Build real block matrix for this slice to compute complex eigenvalues
         // A complex matrix M = A + iB corresponds to a real block matrix [A, -B; B, A]
         let size = slice.len();
@@ -446,37 +551,41 @@ pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, 
             let a = slice[i];
             let unit_a = address_to_krein_unit(a);
             let parity_a = krein_bilin(unit_a, KreinCoord(1, 1)) as f64;
-            
+
             for j in 0..eig_size {
                 let b = slice[j];
                 let amp = cross_branch_amplitude(a, b);
-                
+
                 // Thermal weighting for the transition matrix.
                 // The discrete topology natively evaluates at the critical line (beta = 0.5).
                 // To explore away from the critical line, we apply a relative thermal deformation.
                 let thermal_weight_a = (a as f64).powf(-(beta - 0.5));
                 let thermal_weight_b = (b as f64).powf(-(beta - 0.5));
                 let thermal_weight_cross = (thermal_weight_a * thermal_weight_b).sqrt();
-                
+
                 // Multiply by J-metric (parity_a) to convert Hermitian form H_ij to operator C_ij = J_ii * H_ij
                 let c_re = parity_a * amp.re * thermal_weight_cross;
                 let c_im = parity_a * amp.im * thermal_weight_cross;
-                
+
                 mat_real[(i, j)] = c_re;
                 mat_real[(i + eig_size, j + eig_size)] = c_re;
                 mat_real[(i, j + eig_size)] = -c_im;
                 mat_real[(i + eig_size, j)] = c_im;
             }
         }
-        
+
         // Compute complex eigenvalues natively using real block matrix
         let eig = mat_real.complex_eigenvalues();
         let mut all_eigenvalues: Vec<Complex<f64>> = eig.into_iter().copied().collect();
         // The block matrix produces each eigenvalue twice (as conjugate pairs).
         // We sort by real part, then imaginary part, and take every second eigenvalue to get the N eigenvalues.
         all_eigenvalues.sort_by(|a, b| {
-            a.re.partial_cmp(&b.re).unwrap_or(std::cmp::Ordering::Equal)
-                .then(a.im.partial_cmp(&b.im).unwrap_or(std::cmp::Ordering::Equal))
+            a.re.partial_cmp(&b.re)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(
+                    a.im.partial_cmp(&b.im)
+                        .unwrap_or(std::cmp::Ordering::Equal),
+                )
         });
         let mut eigenvalues = Vec::new();
         for i in (0..all_eigenvalues.len()).step_by(2) {
@@ -487,8 +596,8 @@ pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, 
         let mut sum_spacing = 0.0;
         let mut count_spacing = 0.0;
         if eigenvalues.len() > 1 {
-            for i in 0..eigenvalues.len()-1 {
-                sum_spacing += eigenvalues[i+1].re - eigenvalues[i].re;
+            for i in 0..eigenvalues.len() - 1 {
+                sum_spacing += eigenvalues[i + 1].re - eigenvalues[i].re;
                 count_spacing += 1.0;
             }
         }
@@ -497,32 +606,35 @@ pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, 
         } else {
             1.0
         };
-        
 
         for (current_idx, &x) in slice.iter().take(eig_size).enumerate() {
             let deg = count_factors(x);
             let amp = cross_branch_amplitude(x, x).re;
-            
+
             // For GUE verification, assign the corresponding eigenvalue spacing
             // Normalized by mean_spacing to unfold the spectrum!
             let mut spacing = 0.0;
             if current_idx + 1 < eigenvalues.len() {
-                spacing = (eigenvalues[current_idx + 1].re - eigenvalues[current_idx].re) / mean_spacing;
+                spacing =
+                    (eigenvalues[current_idx + 1].re - eigenvalues[current_idx].re) / mean_spacing;
             }
-            
+
             // In a pure GUE spectrum, nodes aren't inherently "jammed" like in the integer heuristic,
             // but we can map jamming to a threshold of the spacing, or leave it 0 since it's now a continuous spectrum.
             let jammed = if spacing > 0.0 { 0 } else { 1 };
-            
+
             // Thermodynamic Filter (Born Rule Stratification)
-            // The observer is bound to the positive-definite subspace. 
+            // The observer is bound to the positive-definite subspace.
             // Exceptional points (broken PT-symmetry) emerge as complex conjugate pairs,
             // and negative real eigenvalues represent negative-norm ghost states.
-            let eig_val = eigenvalues.get(current_idx).copied().unwrap_or(Complex::new(0.0, 0.0));
+            let eig_val = eigenvalues
+                .get(current_idx)
+                .copied()
+                .unwrap_or(Complex::new(0.0, 0.0));
             let complex_im = eig_val.im;
             let real_re = eig_val.re;
             let is_observable = real_re > 0.0 && complex_im.abs() < 1e-10;
-            
+
             // Thermodynamic Phase Transition Metrics (Wei et al.)
             let thermal_weight = (x as f64).powf(-beta);
             let ln_x = (x as f64).ln();
@@ -530,9 +642,9 @@ pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, 
             let phase_angle = time_t * ln_x;
             let loschmidt_re = thermal_weight * phase_angle.cos();
             let loschmidt_im = thermal_weight * (-phase_angle).sin();
-            
+
             let spectral_integrality_deficit = (real_re - real_re.round()).abs();
-            
+
             data.push(GUEDataPoint {
                 level: w,
                 x,
@@ -551,13 +663,36 @@ pub async fn run_compute_wasm(start_val_str: String, max_steps: u32, beta: f64, 
                 is_classically_certified,
             });
         }
-        
+
         slice = next_slice(&slice);
         n += 1;
     }
-    
-    log(&format!("Traversal complete. Extracted {} points from the emission spectrum.", data.len()));
-    
+
+    log(&format!(
+        "Traversal complete. Extracted {} points from the emission spectrum.",
+        data.len()
+    ));
+
+    Ok(data)
+}
+
+#[wasm_bindgen]
+pub async fn run_compute_wasm(
+    start_val_str: String,
+    max_steps: u32,
+    beta: f64,
+    time_t: f64,
+    log_cb: &js_sys::Function,
+) -> Result<JsValue, JsValue> {
+    console_error_panic_hook::set_once();
+
+    let mut log = |msg: &str| {
+        let _ = log_cb.call1(&JsValue::null(), &JsValue::from_str(msg));
+    };
+
+    let data = compute_slice_spectrum(&start_val_str, max_steps, beta, time_t, &mut log)
+        .map_err(|err| JsValue::from_str(&err))?;
+
     serde_wasm_bindgen::to_value(&data)
         .map_err(|err| JsValue::from_str(&format!("Serialization error: {}", err)))
 }
@@ -744,5 +879,49 @@ mod tests {
     fn test_certified_zeros_contain_gamma_1() {
         assert!((CERTIFIED_ZEROS[0] - 14.134725).abs() < 1e-5);
         assert!((CERTIFIED_ZEROS[1] - 21.022039).abs() < 1e-5);
+    }
+
+    #[test]
+    fn test_factorize_64_bit_primes_and_composites() {
+        assert!(is_prime_u64(18_446_744_073_709_551_557)); // 2^64 - 59
+        assert_eq!(
+            factorize_with_multiplicity(18_446_744_073_709_551_557),
+            vec![(18_446_744_073_709_551_557, 1)]
+        );
+        assert_eq!(
+            factorize_with_multiplicity(u64::MAX),
+            vec![(3, 1), (5, 1), (17, 1), (257, 1), (641, 1), (65537, 1), (6700417, 1)]
+        );
+        assert_eq!(
+            factorize_with_multiplicity(1_000_000_007u64 * 1_000_000_009u64),
+            vec![(1_000_000_007, 1), (1_000_000_009, 1)]
+        );
+        assert_eq!(factorize_with_multiplicity(25), vec![(5, 2)]);
+        assert_eq!(count_factors(u64::MAX), 7);
+        assert_eq!(valuation_divergence(24, 36), 2);
+    }
+
+    #[test]
+    fn test_compute_slice_spectrum_large_u64_and_validation() {
+        for bad in ["abc", "0", "1", "-5", "999999999999999999999"] {
+            let mut logs = Vec::new();
+            let res = compute_slice_spectrum(bad, 5, 0.5, 14.134, &mut |msg| {
+                logs.push(msg.to_string());
+            });
+            assert!(res.is_err(), "Expected error for N={}", bad);
+            assert!(logs.is_empty(), "No initializing logs should emit for invalid N={}", bad);
+        }
+
+        for good in ["10000000000000000", "18446744073709551615", "18446744073709551557"] {
+            let mut logs = Vec::new();
+            let pts = compute_slice_spectrum(good, 2, 0.5, 14.134, &mut |msg| {
+                logs.push(msg.to_string());
+            })
+            .expect("valid large u64 should compute cleanly");
+            assert!(!pts.is_empty());
+            assert!(!logs.is_empty());
+            let json = serde_json::to_value(&pts[0]).expect("json serialize");
+            assert_eq!(json["x"].as_str(), Some(good));
+        }
     }
 }

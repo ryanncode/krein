@@ -269,8 +269,11 @@ export function FeasibilityWedgePlot({
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '1rem' }}>
             <div style={toyStyles.card}>
-              <h4 style={toyStyles.sectionTitle}>Best Point Bound vs. Multiplicity (<InlineMath math="m" />)</h4>
-              <div style={{ width: '100%', height: '265px' }}>
+              <h4 style={{ ...toyStyles.sectionTitle, marginBottom: '0.2rem' }}>Symbolic Degree-Budget Envelope vs. Multiplicity (<InlineMath math="m" />)</h4>
+              <p style={{ margin: '0 0 0.5rem 0', fontSize: '11.5px', color: '#9ca3af', lineHeight: 1.45 }}>
+                Plots the a-priori worst-case degree bound across <InlineMath math="(A, m)" />; live RREF solver cards above can beat this when leading nullspace coefficients cancel.
+              </p>
+              <div style={{ width: '100%', height: '250px' }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={ridgeCurveData} margin={{ top: 12, right: 20, bottom: 26, left: 4 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#32333f" />
@@ -281,13 +284,15 @@ export function FeasibilityWedgePlot({
                     <ReferenceLine x={1} stroke="#38bdf8" strokeDasharray="4 4" label={{ value: 'm=1', fill: '#38bdf8', fontSize: 10, position: 'insideTopRight' }} />
                     <ReferenceLine x={data.fixture.prime} stroke="#ef4444" strokeDasharray="4 4" label={{ value: `p=${data.fixture.prime}`, fill: '#ef4444', fontSize: 10, position: 'top' }} />
                     <ReferenceLine y={data.wedge_sweep.trivial_n_q} stroke="#9ca3af" strokeDasharray="3 3" label={{ value: 'Trivial', fill: '#9ca3af', fontSize: 10 }} />
-                    <Line type="monotone" dataKey="bestBound" name="Best Bound B(A*, m)" stroke="#f59e0b" strokeWidth={2.5} />
+                    <Line type="monotone" dataKey="bestBound" name="Symbolic Envelope B(A*, m)" stroke="#f59e0b" strokeWidth={2.5} />
                     <Line type="monotone" dataKey="hasseUpper" name="Hasse–Weil q + 1 + 2g√q" stroke="#34d399" dot={false} strokeDasharray="5 5" />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
-              <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '0.35rem' }}>
-                Optimal parameters: (A*, B*, m*) = ({data.wedge_sweep.optimal_degree_a}, {data.wedge_sweep.optimal_blocks_b}, {data.wedge_sweep.optimal_multiplicity_m}), giving N_q ≤ {data.wedge_sweep.optimal_bound_n_q !== null ? data.wedge_sweep.optimal_bound_n_q.toFixed(1) : '∞'} (√q ≈ {Math.sqrt(data.q).toFixed(2)}).
+              <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '0.35rem', lineHeight: 1.45 }}>
+                Symbolic envelope optimum: (A*, B*, m*) = ({data.wedge_sweep.optimal_degree_a}, {data.wedge_sweep.optimal_blocks_b}, {data.wedge_sweep.optimal_multiplicity_m}), giving worst-case N_q ≤ {data.wedge_sweep.optimal_bound_n_q !== null ? data.wedge_sweep.optimal_bound_n_q.toFixed(1) : '∞'} (√q ≈ {Math.sqrt(data.q).toFixed(2)}).
+                {data.hasse_report.bound_n_q !== null &&
+                  ` Active RREF cards at (${degreeA}, ${blocksB}, ${multiplicityM}) beat/refine this via nullspace degree drop to N_q ≤ ${data.hasse_report.bound_n_q.toFixed(1)} (Hasse)${data.wronskian_report.bound_n_q !== null ? ` and N_q ≤ ${data.wronskian_report.bound_n_q.toFixed(1)} (Wronskian)` : ''}.`}
               </div>
             </div>
 
@@ -329,7 +334,7 @@ export function FeasibilityWedgePlot({
               <h4 style={{ ...toyStyles.sectionTitle, margin: 0 }}>Parameter Sweep: Multiplicity (<InlineMath math="m" />) vs. Degree (<InlineMath math="A" />)</h4>
               <span style={{ fontSize: '11px', color: '#9ca3af', fontFamily: 'monospace' }}>
                 {hoveredCell
-                  ? `(A=${hoveredCell.degree_a}, B=${hoveredCell.blocks_b}, m=${hoveredCell.multiplicity_m}): ${hoveredCell.is_feasible && hoveredCell.bound_n_q !== null ? `N_q ≤ ${hoveredCell.bound_n_q.toFixed(1)}` : 'Infeasible (2A ≤ m)'}`
+                  ? `(A=${hoveredCell.degree_a}, B=${hoveredCell.blocks_b}, m=${hoveredCell.multiplicity_m}): ${hoveredCell.is_feasible && hoveredCell.bound_n_q !== null ? `Symbolic envelope N_q ≤ ${hoveredCell.bound_n_q.toFixed(1)}` : 'Infeasible (2A ≤ m)'}`
                   : `Click any cell to run that (A, m); p = ${data.fixture.prime} highlighted`}
               </span>
             </div>
@@ -373,7 +378,7 @@ export function FeasibilityWedgePlot({
                             cursor: 'pointer',
                             outline: isCurrent ? '2px solid #f59e0b' : isOptimal ? '2px solid #f3f4f6' : 'none',
                           }}
-                          title={`A=${a}, B=${pt.blocks_b}, m=${m}: N_q ≤ ${pt.bound_n_q !== null ? pt.bound_n_q.toFixed(1) : '∞'}`}
+                          title={`A=${a}, B=${pt.blocks_b}, m=${m}: Symbolic envelope N_q ≤ ${pt.bound_n_q !== null ? pt.bound_n_q.toFixed(1) : '∞'}`}
                         />
                       );
                     })}
@@ -384,7 +389,7 @@ export function FeasibilityWedgePlot({
             <div style={{ display: 'flex', gap: '1rem', marginTop: '0.55rem', fontSize: '11px', color: '#9ca3af', flexWrap: 'wrap' }}>
               <span>■ Emerald: Beats trivial (m &lt; p)</span>
               <span style={{ color: '#38bdf8' }}>■ Blue: Beats trivial (m ≥ p)</span>
-              <span style={{ outline: '1px solid #f3f4f6', padding: '0 4px' }}>White: Optimal m*</span>
+              <span style={{ outline: '1px solid #f3f4f6', padding: '0 4px' }}>White: Envelope optimum m*</span>
               <span style={{ outline: '1px solid #f59e0b', padding: '0 4px', color: '#f59e0b' }}>Amber: Selected (A, m)</span>
             </div>
           </div>
