@@ -1,0 +1,39 @@
+name: Cross-Repo Parity Audit
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cross-repo-parity:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout krein
+        uses: actions/checkout@v5
+        with:
+          path: krein
+
+      - name: Checkout tensor-sieve
+        uses: actions/checkout@v5
+        with:
+          repository: ryanncode/tensor-sieve
+          path: tensor-sieve
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build and Test Lean Verification Suite
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: tensor-sieve
+
+      - name: Run Cross-Repo Differential Parity Audit
+        run: python3 tensor-sieve/scripts/diff_audit_krein.py --krein-dir krein --count 1000

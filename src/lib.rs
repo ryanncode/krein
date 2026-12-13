@@ -368,14 +368,14 @@ fn factorize_with_multiplicity(mut n: u64) -> Vec<(u64, u32)> {
     out
 }
 
-fn distinct_prime_factors(n: u64) -> Vec<u64> {
+pub fn distinct_prime_factors(n: u64) -> Vec<u64> {
     factorize_with_multiplicity(n)
         .into_iter()
         .map(|(p, _)| p)
         .collect()
 }
 
-fn count_factors(n: u64) -> u32 {
+pub fn count_factors(n: u64) -> u32 {
     factorize_with_multiplicity(n)
         .into_iter()
         .map(|(_, e)| e)
@@ -391,11 +391,11 @@ fn gcd(mut a: u64, mut b: u64) -> u64 {
     a
 }
 
-fn shared_semantic_root(a: u64, b: u64) -> u64 {
+pub fn shared_semantic_root(a: u64, b: u64) -> u64 {
     gcd(a, b)
 }
 
-fn valuation_divergence(a: u64, b: u64) -> u32 {
+pub fn valuation_divergence(a: u64, b: u64) -> u32 {
     let fa = factorize_with_multiplicity(a);
     let fb = factorize_with_multiplicity(b);
     let (mut i, mut j) = (0usize, 0usize);
@@ -442,7 +442,7 @@ fn address_to_krein_unit(n: u64) -> KreinCoord {
     }
 }
 
-fn cross_branch_amplitude(a: u64, b: u64) -> Complex<f64> {
+pub fn cross_branch_amplitude(a: u64, b: u64) -> Complex<f64> {
     let g = shared_semantic_root(a, b);
     let w = count_factors(g) as i64;
     let unit_g = address_to_krein_unit(g);
@@ -466,7 +466,7 @@ fn cross_branch_amplitude(a: u64, b: u64) -> Complex<f64> {
     }
 }
 
-fn next_slice(slice: &[u64]) -> Vec<u64> {
+pub fn next_slice(slice: &[u64]) -> Vec<u64> {
     let mut next_nodes = Vec::new();
     for &x in slice {
         let factors = distinct_prime_factors(x);

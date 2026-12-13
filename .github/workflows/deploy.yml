@@ -30,8 +30,8 @@ jobs:
       - name: Install wasm-pack
         run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
 
-      - name: Run Rust Tests
-        run: cargo test
+      - name: Run Rust Tests (Library + Parity Driver)
+        run: cargo test --all-targets
 
       - name: Build WASM
         run: wasm-pack build --target web --out-dir web/src/wasm

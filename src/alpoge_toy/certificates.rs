@@ -30,6 +30,14 @@ pub struct ZeroMultiplicityCertificate {
     pub characteristic_tags: Vec<CharacteristicTag>,
 }
 
+fn expected_branch_degree(genus: usize) -> usize {
+    if genus == 1 {
+        3
+    } else {
+        genus
+    }
+}
+
 fn expected_deduced_upper_bound(
     genus: usize,
     prime: u64,
@@ -48,10 +56,24 @@ fn expected_deduced_upper_bound(
     }
 }
 
+fn is_prime_nat(p: u64) -> bool {
+    if p < 2 {
+        return false;
+    }
+    let mut d = 2u64;
+    while d <= p / d {
+        if p.is_multiple_of(d) {
+            return false;
+        }
+        d += 1;
+    }
+    true
+}
+
 impl ZeroMultiplicityCertificate {
     /// Construct a machine-checkable certificate from a verified solver report.
     pub fn from_report(report: &MultiplicitySolveReport) -> Self {
-        let branch_degree = if report.genus == 1 { 3 } else { report.genus };
+        let branch_degree = expected_branch_degree(report.genus);
         let deduced_upper_bound = expected_deduced_upper_bound(
             report.genus,
             report.prime,
@@ -105,6 +127,12 @@ impl ZeroMultiplicityCertificate {
 
     /// Validate structural invariants expected by the Lean `MultiplicityWitness` contract.
     pub fn validate_invariants(&self) -> Result<(), String> {
+        if !is_prime_nat(self.prime) {
+            return Err(format!("prime {} must be prime", self.prime));
+        }
+        if self.extension_degree == 0 {
+            return Err("extension_degree must be >= 1".into());
+        }
         if self.multiplicity_m == 0 {
             return Err("multiplicity_m must be strictly positive".into());
         }
@@ -118,6 +146,13 @@ impl ZeroMultiplicityCertificate {
             return Err(format!(
                 "field_size {} does not match {}^{}",
                 self.field_size, self.prime, self.extension_degree
+            ));
+        }
+        let expected_branch = expected_branch_degree(self.genus);
+        if self.branch_degree != expected_branch {
+            return Err(format!(
+                "branch_degree {} does not match expected {} for genus {}",
+                self.branch_degree, expected_branch, self.genus
             ));
         }
         let Some(prod) = self.multiplicity_m.checked_mul(self.subset_size) else {
@@ -218,6 +253,22 @@ mod tests {
         bad_hasse.poly_degree = 300;
         bad_hasse.deduced_upper_bound = 104;
         assert!(bad_hasse.validate_invariants().is_err());
+
+        let mut bad_prime = cert.clone();
+        bad_prime.prime = 6;
+        bad_prime.field_size = 6;
+        bad_prime.crossed_characteristic_p = true;
+        assert!(bad_prime.validate_invariants().is_err());
+
+        let mut bad_ext = cert.clone();
+        bad_ext.extension_degree = 0;
+        bad_ext.field_size = 1;
+        assert!(bad_ext.validate_invariants().is_err());
+
+        let mut bad_branch = cert.clone();
+        bad_branch.branch_degree = 4;
+        bad_branch.deduced_upper_bound += 1;
+        assert!(bad_branch.validate_invariants().is_err());
 
         let fx25 = CANONICAL_FIXTURES
             .iter()
