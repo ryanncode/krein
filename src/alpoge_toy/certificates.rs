@@ -30,21 +30,35 @@ pub struct ZeroMultiplicityCertificate {
     pub characteristic_tags: Vec<CharacteristicTag>,
 }
 
+fn expected_deduced_upper_bound(
+    genus: usize,
+    prime: u64,
+    multiplicity_m: usize,
+    poly_degree: usize,
+    branch_degree: usize,
+) -> usize {
+    if multiplicity_m == 0 {
+        return 0;
+    }
+    let subset_bound = poly_degree / multiplicity_m;
+    if genus == 1 {
+        1 + 2 * subset_bound + branch_degree
+    } else {
+        1 + (prime as usize).saturating_mul(subset_bound)
+    }
+}
+
 impl ZeroMultiplicityCertificate {
     /// Construct a machine-checkable certificate from a verified solver report.
     pub fn from_report(report: &MultiplicitySolveReport) -> Self {
         let branch_degree = if report.genus == 1 { 3 } else { report.genus };
-        let subset_bound = report
-            .poly_degree
-            .checked_div(report.multiplicity_m)
-            .unwrap_or(0);
-        let deduced_upper_bound = if report.multiplicity_m == 0 {
-            0
-        } else if report.genus == 1 {
-            1 + 2 * subset_bound + branch_degree
-        } else {
-            1 + (report.prime as usize).saturating_mul(subset_bound)
-        };
+        let deduced_upper_bound = expected_deduced_upper_bound(
+            report.genus,
+            report.prime,
+            report.multiplicity_m,
+            report.poly_degree,
+            branch_degree,
+        );
         Self {
             fixture_id: report.fixture_id.clone(),
             prime: report.prime,
@@ -121,6 +135,35 @@ impl ZeroMultiplicityCertificate {
                 self.projective_points, self.deduced_upper_bound
             ));
         }
+        let expected_bound = expected_deduced_upper_bound(
+            self.genus,
+            self.prime,
+            self.multiplicity_m,
+            self.poly_degree,
+            self.branch_degree,
+        );
+        if self.deduced_upper_bound != expected_bound {
+            return Err(format!(
+                "deduced_upper_bound {} does not match expected bound {}",
+                self.deduced_upper_bound, expected_bound
+            ));
+        }
+        let expected_crossed = (self.multiplicity_m as u64) >= self.prime;
+        if self.crossed_characteristic_p != expected_crossed {
+            return Err(format!(
+                "crossed_characteristic_p ({}) disagrees with multiplicity_m ({}) >= prime ({})",
+                self.crossed_characteristic_p, self.multiplicity_m, self.prime
+            ));
+        }
+        let q = self.field_size as i128;
+        let g = self.genus as i128;
+        let diff = (self.projective_points as i128) - (q + 1);
+        if diff * diff > 4 * g * g * q {
+            return Err(format!(
+                "projective_points {} violates Hasse-Weil bound for q = {}, genus = {}",
+                self.projective_points, self.field_size, self.genus
+            ));
+        }
         Ok(())
     }
 
@@ -161,5 +204,28 @@ mod tests {
         let frob_rep = FrobeniusWronskianEngine::solve(&curve, 25, 4, 6);
         let frob_cert = ZeroMultiplicityCertificate::from_report(&frob_rep);
         frob_cert.validate_invariants().expect("frob invariants");
+
+        let mut bad_crossed = cert.clone();
+        bad_crossed.crossed_characteristic_p = true;
+        assert!(bad_crossed.validate_invariants().is_err());
+
+        let mut bad_bound = cert.clone();
+        bad_bound.deduced_upper_bound += 1;
+        assert!(bad_bound.validate_invariants().is_err());
+
+        let mut bad_hasse = cert.clone();
+        bad_hasse.projective_points = 45;
+        bad_hasse.poly_degree = 300;
+        bad_hasse.deduced_upper_bound = 104;
+        assert!(bad_hasse.validate_invariants().is_err());
+
+        let fx25 = CANONICAL_FIXTURES
+            .iter()
+            .find(|f| f.id == "ec_p5_ext2")
+            .expect("ec_p5_ext2");
+        let curve25 = EnumeratedCurve::from_fixture(fx25, 2);
+        let rep25 = HasseHyperderivativeEngine::solve(&curve25, 24, 5, 7);
+        let cert25 = ZeroMultiplicityCertificate::from_report(&rep25);
+        cert25.validate_invariants().expect("f25 invariants");
     }
 }
