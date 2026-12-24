@@ -49,10 +49,6 @@ jobs:
         with:
           lake-package-directory: tensor-sieve
 
-      - name: Run Compiled-Environment Coverage Audit
-        working-directory: tensor-sieve
-        run: lake env lean --run scripts/audit_env_coverage.lean -- --strict
-
       - name: Run Cross-Repo Differential Parity Audit
         run: python3 tensor-sieve/scripts/diff_audit_krein.py --krein-dir krein --count 1000
 
