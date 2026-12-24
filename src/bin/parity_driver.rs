@@ -1,13 +1,15 @@
 use std::env;
 use std::io::{self, BufRead, Write};
 
-use krein::alpoge_toy::certificates::ZeroMultiplicityCertificate;
+use krein::alpoge_toy::certificates::{nat_vanishes_to_order_on_list, ZeroMultiplicityCertificate};
+use krein::alpoge_toy::curves::EnumeratedCurve;
+use krein::alpoge_toy::path_quadric::{compute_n_quadric_direct, compute_n_quadric_from_traces};
 use krein::alpoge_toy::{
     is_elliptic_nonsingular, CurveSpec, MultiplicityEngineKind, CANONICAL_FIXTURES,
 };
 use krein::{
     build_slice_matrices, count_factors, cross_branch_amplitude, distinct_prime_factors,
-    next_slice, valuation_divergence,
+    emission_spectrum_down, next_slice, p_adic_valuation, valuation_divergence,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -212,6 +214,67 @@ fn handle_request(req: &Value, mutation: Option<&str>) -> Value {
                 Err(err) => json!({ "ok": false, "error": err.to_string() }),
             }
         }
+        "p_adic_valuation" => {
+            let n = req["n"].as_u64().unwrap_or(0);
+            let p = req["p"].as_u64().unwrap_or(0);
+            let val = if mutation == Some("broken_padic_zero") && n == 0 {
+                1
+            } else {
+                p_adic_valuation(n, p)
+            };
+            json!({ "ok": true, "value": val })
+        }
+        "nat_vanishes_to_order" => {
+            let p = req["p"].as_u64().unwrap_or(0);
+            let m = req["m"].as_u64().unwrap_or(0) as usize;
+            let cs: Vec<u64> = req["cs"]
+                .as_array()
+                .map(|arr| arr.iter().filter_map(Value::as_u64).collect())
+                .unwrap_or_default();
+            let pts: Vec<u64> = req["pts"]
+                .as_array()
+                .map(|arr| arr.iter().filter_map(Value::as_u64).collect())
+                .unwrap_or_default();
+            json!({ "ok": true, "value": nat_vanishes_to_order_on_list(p, &cs, &pts, m) })
+        }
+        "emission_spectrum_down" => {
+            let start = req["start"].as_u64().unwrap_or(0);
+            let steps = req["steps"].as_u64().unwrap_or(0) as usize;
+            let rows: Vec<[u64; 3]> = emission_spectrum_down(start, steps)
+                .into_iter()
+                .map(|(w, x, deg)| [w as u64, x, deg as u64])
+                .collect();
+            json!({ "ok": true, "value": rows })
+        }
+        "compute_n_quadric_direct" => {
+            let k = req["k"].as_u64().unwrap_or(0) as usize;
+            let k_vars = if mutation == Some("off_by_one_quadric_k") {
+                k + 2
+            } else {
+                k + 1
+            };
+            if let Some(fixture_id) = req.get("fixture_id").and_then(Value::as_str) {
+                if let Some(fx) = CANONICAL_FIXTURES.iter().find(|fx| fx.id == fixture_id) {
+                    let curve = EnumeratedCurve::from_fixture(fx, 1);
+                    let val = if k_vars >= 2 {
+                        compute_n_quadric_direct(&curve, k_vars)
+                    } else {
+                        compute_n_quadric_from_traces(fx.prime, &curve.trace_values, k_vars)
+                    };
+                    json!({ "ok": true, "value": val.to_string() })
+                } else {
+                    json!({ "ok": false, "error": format!("unknown fixture_id: {fixture_id}") })
+                }
+            } else {
+                let n_mod = req["n"].as_u64().unwrap_or(0);
+                let traces: Vec<i64> = req["traces"]
+                    .as_array()
+                    .map(|arr| arr.iter().filter_map(Value::as_i64).collect())
+                    .unwrap_or_default();
+                let val = compute_n_quadric_from_traces(n_mod, &traces, k_vars);
+                json!({ "ok": true, "value": val.to_string() })
+            }
+        }
         _ => json!({ "ok": false, "error": format!("unknown op: {op}") }),
     }
 }
@@ -283,5 +346,32 @@ mod tests {
             Some("flip_krein_imag"),
         );
         assert_eq!(mut_amp["value"], json!([1, -1]));
+
+        let pv = handle_request(&json!({"op": "p_adic_valuation", "n": 360, "p": 2}), None);
+        assert_eq!(pv["value"], json!(3));
+
+        let mut_pv = handle_request(
+            &json!({"op": "p_adic_valuation", "n": 0, "p": 2}),
+            Some("broken_padic_zero"),
+        );
+        assert_eq!(mut_pv["value"], json!(1));
+
+        let van = handle_request(
+            &json!({"op": "nat_vanishes_to_order", "p": 29, "cs": [2, 27, 20, 1], "pts": [3], "m": 3}),
+            None,
+        );
+        assert_eq!(van["value"], json!(true));
+
+        let em = handle_request(
+            &json!({"op": "emission_spectrum_down", "start": 6, "steps": 3}),
+            None,
+        );
+        assert_eq!(em["value"], json!([[2, 6, 2], [1, 3, 1], [1, 2, 1]]));
+
+        let pq = handle_request(
+            &json!({"op": "compute_n_quadric_direct", "fixture_id": "ec_p29", "k": 7}),
+            None,
+        );
+        assert_eq!(pq["value"], json!("-158463"));
     }
 }

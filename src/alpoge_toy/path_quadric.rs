@@ -70,6 +70,47 @@ impl ZeroMultiplicityEngine for PathQuadricEngine {
 impl SpectralCoupler for PathQuadricEngine {}
 
 /// Purely algebraic dynamic program computing the exact trace-weighted hypersurface count
+/// `N_{k_vars} = sum_{Q_{k_vars}(x) = 0} t(x_1)...t(x_{k_vars})` over `ZMod n_mod` in `O(k * n^2)`.
+/// Matches Lean's `quadricCountDP n_mod traces (k_vars - 1)` when `k_vars >= 1`.
+pub fn compute_n_quadric_from_traces(n_mod: u64, traces: &[i64], k_vars: usize) -> i128 {
+    if n_mod == 0 || k_vars == 0 {
+        return 0;
+    }
+    let q = n_mod as usize;
+    let t: Vec<i128> = (0..q)
+        .map(|i| traces.get(i).copied().unwrap_or(0) as i128)
+        .collect();
+
+    let mut dp = vec![0i128; q * q];
+    for x1 in 0..q {
+        dp[x1 * q] = t[x1];
+    }
+
+    for _step in 1..k_vars {
+        let mut next = vec![0i128; q * q];
+        for prev_x in 0..q {
+            for s in 0..q {
+                let w = dp[prev_x * q + s];
+                if w == 0 {
+                    continue;
+                }
+                for cur_x in 0..q {
+                    let tx = t[cur_x];
+                    if tx == 0 {
+                        continue;
+                    }
+                    let new_s = (s + (prev_x * cur_x) % q) % q;
+                    next[cur_x * q + new_s] += w * tx;
+                }
+            }
+        }
+        dp = next;
+    }
+
+    (0..q).map(|last_x| dp[last_x * q]).sum()
+}
+
+/// Purely algebraic dynamic program computing the exact trace-weighted hypersurface count
 /// `N_{k,n} = sum_{Q_k(x) = 0} t(x_1)...t(x_k)` in `O(k * q^2)` without any complex Fourier transform.
 pub fn compute_n_quadric_direct(curve: &EnumeratedCurve, k: usize) -> i128 {
     assert!(k >= 2, "path quadric Q_k requires k >= 2 variables");

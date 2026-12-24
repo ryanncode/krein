@@ -70,6 +70,51 @@ fn is_prime_nat(p: u64) -> bool {
     true
 }
 
+fn mod_nat_u128(x: u128, p: u128) -> u128 {
+    if p == 0 {
+        x
+    } else {
+        x % p
+    }
+}
+
+fn nat_taylor_shift_step(p: u128, c: u128, r: u128, ts: &[u128]) -> Vec<u128> {
+    let mut out = Vec::with_capacity(ts.len() + 1);
+    let mut prev = c;
+    for &a in ts {
+        out.push(mod_nat_u128(prev + r * a, p));
+        prev = a;
+    }
+    out.push(mod_nat_u128(prev, p));
+    out
+}
+
+/// Computes `[((hasseDeriv k) Φ).eval r mod p | k < m]` in exact integer arithmetic,
+/// matching `AlpogeToy/Certificates/CertificateSchema.lean`'s `natTaylorTrunc`.
+pub fn nat_taylor_trunc(p: u64, m: usize, r: u64, cs: &[u64]) -> Vec<u128> {
+    let p128 = p as u128;
+    let r128 = r as u128;
+    let mut acc: Vec<u128> = Vec::new();
+    for &c in cs.iter().rev() {
+        let mut next = nat_taylor_shift_step(p128, c as u128, r128, &acc);
+        next.truncate(m);
+        acc = next;
+    }
+    acc
+}
+
+/// Exact integer check matching `AlpogeToy/Certificates/CertificateSchema.lean`'s
+/// `natVanishesToOrderOnList`: returns `true` iff every Taylor coefficient `< m`
+/// vanishes modulo `p` at every `r` in `pts`.
+pub fn nat_vanishes_to_order_on_list(p: u64, cs: &[u64], pts: &[u64], m: usize) -> bool {
+    let p128 = p as u128;
+    pts.iter().all(|&r| {
+        nat_taylor_trunc(p, m, r, cs)
+            .into_iter()
+            .all(|v| mod_nat_u128(v, p128) == 0)
+    })
+}
+
 impl ZeroMultiplicityCertificate {
     /// Construct a machine-checkable certificate from a verified solver report.
     pub fn from_report(report: &MultiplicitySolveReport) -> Self {

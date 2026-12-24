@@ -395,6 +395,38 @@ pub fn shared_semantic_root(a: u64, b: u64) -> u64 {
     gcd(a, b)
 }
 
+/// Computes the `p`-adic exponent of `n`, matching `TensorSieve/Operator.lean`'s `pAdicValuation`
+/// (returning `0` whenever `p <= 1` or `n == 0`).
+pub fn p_adic_valuation(mut n: u64, p: u64) -> u32 {
+    if p <= 1 || n == 0 {
+        return 0;
+    }
+    let mut v = 0u32;
+    while n.is_multiple_of(p) {
+        v += 1;
+        n /= p;
+    }
+    v
+}
+
+/// Pure downward slice-traversal skeleton matching `TensorSieve/Operator.lean`'s
+/// `emissionSpectrumDown`, returning `(level, x, count_factors(x))` triples.
+pub fn emission_spectrum_down(start: u64, steps: usize) -> Vec<(u32, u64, u32)> {
+    let mut out = Vec::new();
+    let mut slice = vec![start];
+    for _ in 0..steps {
+        if slice.is_empty() || slice.iter().all(|&x| x <= 1) {
+            break;
+        }
+        let w = count_factors(slice[0]);
+        for &x in &slice {
+            out.push((w, x, count_factors(x)));
+        }
+        slice = next_slice(&slice);
+    }
+    out
+}
+
 pub fn valuation_divergence(a: u64, b: u64) -> u32 {
     let fa = factorize_with_multiplicity(a);
     let fb = factorize_with_multiplicity(b);

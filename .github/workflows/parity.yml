@@ -29,11 +29,35 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-pack
+        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Web Dependencies
+        working-directory: krein/web
+        run: npm install
 
       - name: Build and Test Lean Verification Suite
         uses: leanprover/lean-action@v1
         with:
           lake-package-directory: tensor-sieve
 
+      - name: Run Compiled-Environment Coverage Audit
+        working-directory: tensor-sieve
+        run: lake env lean --run scripts/audit_env_coverage.lean -- --strict
+
       - name: Run Cross-Repo Differential Parity Audit
         run: python3 tensor-sieve/scripts/diff_audit_krein.py --krein-dir krein --count 1000
+
+      - name: Build Node WASM & Run wasm32/TS Parity Suite
+        working-directory: krein
+        run: |
+          wasm-pack build --target nodejs --out-dir target/wasm-nodejs
+          node web/scripts/wasm_parity_check.mjs --fixtures ../tensor-sieve/data/fixtures.json
