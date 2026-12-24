@@ -2,8 +2,10 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const list_alpoge_toy_fixtures_wasm: () => [number, number, number, number];
+export const list_order6_presets_wasm: () => [number, number, number, number];
 export const run_compute_wasm: (a: number, b: number, c: number, d: number, e: number, f: any) => any;
 export const run_finite_theta_wasm: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number, number, number];
+export const run_order6_positivity_wasm: (a: bigint, b: bigint, c: bigint, d: bigint, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
 export const run_path_quadric_wasm: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const run_stepanov_sweep_wasm: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const run_zero_resonance_wasm: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];

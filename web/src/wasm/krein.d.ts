@@ -3,9 +3,13 @@
 
 export function list_alpoge_toy_fixtures_wasm(): string;
 
+export function list_order6_presets_wasm(): string;
+
 export function run_compute_wasm(start_val_str: string, max_steps: number, beta: number, time_t: number, log_cb: Function): Promise<any>;
 
 export function run_finite_theta_wasm(prime: number, extension_degree: number, dimensions_json: string, coupling: number, cm_prime: number, cm_order_a: number, params_k: number, params_m: number, params_t: number, siegel_d: number, siegel_box_n: number, siegel_h: number, siegel_max_p: number): string;
+
+export function run_order6_positivity_wasm(a: bigint, b: bigint, u_z: bigint, v_z: bigint, ratio_b_over_a: number, c_over_a: number, b_sign: number, max_horizon: number, exact_limit: number): string;
 
 export function run_path_quadric_wasm(fixture_id: string, extension_degree: number, k_max: number): string;
 
@@ -18,8 +22,10 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly list_alpoge_toy_fixtures_wasm: () => [number, number, number, number];
+    readonly list_order6_presets_wasm: () => [number, number, number, number];
     readonly run_compute_wasm: (a: number, b: number, c: number, d: number, e: number, f: any) => any;
     readonly run_finite_theta_wasm: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number, number, number];
+    readonly run_order6_positivity_wasm: (a: bigint, b: bigint, c: bigint, d: bigint, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly run_path_quadric_wasm: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly run_stepanov_sweep_wasm: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly run_zero_resonance_wasm: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];

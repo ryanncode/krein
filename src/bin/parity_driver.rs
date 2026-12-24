@@ -7,6 +7,7 @@ use krein::alpoge_toy::path_quadric::{compute_n_quadric_direct, compute_n_quadri
 use krein::alpoge_toy::{
     is_elliptic_nonsingular, CurveSpec, MultiplicityEngineKind, CANONICAL_FIXTURES,
 };
+use krein::skolem_positivity::wasm_api::build_order6_positivity_payload;
 use krein::{
     build_slice_matrices, count_factors, cross_branch_amplitude, distinct_prime_factors,
     emission_spectrum_down, next_slice, p_adic_valuation, valuation_divergence,
@@ -273,6 +274,31 @@ fn handle_request(req: &Value, mutation: Option<&str>) -> Value {
                     .unwrap_or_default();
                 let val = compute_n_quadric_from_traces(n_mod, &traces, k_vars);
                 json!({ "ok": true, "value": val.to_string() })
+            }
+        }
+        "order6_scan" => {
+            let a = req["a"].as_i64().unwrap_or(2);
+            let b = req["b"].as_i64().unwrap_or(1);
+            let u_z = req["u_z"].as_i64().unwrap_or(1);
+            let v_z = req["v_z"].as_i64().unwrap_or(0);
+            let ratio = req["ratio_b_over_a"].as_f64().unwrap_or(6.0);
+            let c_over_a = req["c_over_a"].as_f64().unwrap_or(0.0);
+            let b_sign = req["b_sign"].as_i64().unwrap_or(-1) as i8;
+            let max_horizon = req["max_horizon"].as_u64().unwrap_or(1_000_000_000_000_000);
+            let exact_limit = req["exact_limit"].as_u64().unwrap_or(250) as usize;
+            match build_order6_positivity_payload(
+                a,
+                b,
+                u_z,
+                v_z,
+                ratio,
+                c_over_a,
+                b_sign,
+                max_horizon,
+                exact_limit,
+            ) {
+                Ok(payload) => json!({ "ok": true, "value": payload }),
+                Err(err) => json!({ "ok": false, "error": err }),
             }
         }
         _ => json!({ "ok": false, "error": format!("unknown op: {op}") }),

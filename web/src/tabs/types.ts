@@ -1,4 +1,4 @@
-export type AppTabId = 'traversal' | 'resonance' | 'alpoge_toy' | 'theory';
+export type AppTabId = 'traversal' | 'resonance' | 'alpoge_toy' | 'order6_positivity' | 'theory';
 
 export interface GUEDataPoint {
   level: number;

@@ -4,6 +4,7 @@ use num_complex::Complex;
 use nalgebra::DMatrix;
 
 pub mod alpoge_toy;
+pub mod skolem_positivity;
 
 fn serialize_u64_as_string<S: serde::Serializer>(
     val: &u64,

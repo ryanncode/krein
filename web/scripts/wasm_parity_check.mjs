@@ -217,6 +217,44 @@ async function main() {
     `[PASS] Gate W4: wasm32 FiniteTheta, Weil resonance (400 pts), and slice traversal (${traversal.length} rows)`
   );
 
+  // Gate W5: Order-6 SkolemPositivity Critical Wall (256-bit BigInt + IntervalF64 on wasm32)
+  const o6Presets = JSON.parse(wasm.list_order6_presets_wasm());
+  assert.ok(Array.isArray(o6Presets) && o6Presets.length >= 5, 'Expected >= 5 order-6 presets');
+  for (const preset of o6Presets) {
+    const o6 = JSON.parse(
+      wasm.run_order6_positivity_wasm(
+        BigInt(preset.a),
+        BigInt(preset.b),
+        BigInt(preset.u_z),
+        BigInt(preset.v_z),
+        preset.ratio_b_over_a,
+        preset.c_over_a,
+        preset.b_sign,
+        preset.max_horizon,
+        preset.exact_limit
+      )
+    );
+    assert.strictEqual(o6.rho, preset.a * preset.a + preset.b * preset.b);
+    assert.strictEqual(o6.exact_sweep.companion_matches_exact, true);
+    assert.ok(o6.convergents.length >= 10, `Expected deep CF convergents on ${preset.id}`);
+    assert.ok(o6.jumps.length >= 20, `Expected jump evaluations on ${preset.id}`);
+    for (const j of o6.jumps) {
+      assert.ok(j.crit_lo <= j.crit_hi, `Inverted interval on ${preset.id} m=${j.m}`);
+    }
+    if (preset.id === 'pyth_2_1_subwall') {
+      assert.ok(o6.certified_negative_count > 0);
+      assert.strictEqual(o6.first_certified_negative_m, 1);
+      assert.ok(o6.lean_certificate && o6.lean_certificate.lean_snippet.includes('verifyConvergentSignWitness'));
+    }
+    if (preset.id === 'pyth_5_2_ostrowski') {
+      assert.strictEqual(o6.is_inhomogeneous, true);
+      assert.ok(o6.jumps.some((j) => j.source.startsWith('ostrowski')));
+    }
+  }
+  console.log(
+    `[PASS] Gate W5: wasm32 Order-6 SkolemPositivity critical wall (${o6Presets.length} presets, up to 10^15)`
+  );
+
   console.log('\nALL WASM32 + TYPESCRIPT PARITY GATES PASSED.');
 }
 

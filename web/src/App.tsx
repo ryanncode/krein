@@ -2,6 +2,7 @@ import { Component, type ReactNode, useState } from 'react';
 import 'katex/dist/katex.min.css';
 import { InlineMath } from 'react-katex';
 import { AlpogeToyTab } from './alpoge_toy/AlpogeToyTab';
+import { Order6PositivityTab } from './tabs/Order6PositivityTab';
 import { ResonanceTab } from './tabs/ResonanceTab';
 import { TheoryTab } from './tabs/TheoryTab';
 import { TraversalTab } from './tabs/TraversalTab';
@@ -42,6 +43,7 @@ const TAB_ITEMS: ReadonlyArray<{ id: AppTabId; label: string }> = [
   { id: 'traversal', label: 'Slice Operator & Spacing' },
   { id: 'resonance', label: 'Weil Explicit Formula' },
   { id: 'alpoge_toy', label: 'GRH Prototype' },
+  { id: 'order6_positivity', label: 'Order-6 Positivity' },
   { id: 'theory', label: 'Mathematical Guide' },
 ];
 
@@ -192,6 +194,7 @@ function App() {
         {activeTab === 'traversal' && <TraversalTab />}
         {activeTab === 'resonance' && <ResonanceTab />}
         {activeTab === 'alpoge_toy' && <AlpogeToyTab />}
+        {activeTab === 'order6_positivity' && <Order6PositivityTab />}
         {activeTab === 'theory' && <TheoryTab />}
       </div>
     </AppErrorBoundary>

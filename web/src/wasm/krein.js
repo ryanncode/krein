@@ -23,6 +23,28 @@ export function list_alpoge_toy_fixtures_wasm() {
 }
 
 /**
+ * @returns {string}
+ */
+export function list_order6_presets_wasm() {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ret = wasm.list_order6_presets_wasm();
+        var ptr1 = ret[0];
+        var len1 = ret[1];
+        if (ret[3]) {
+            ptr1 = 0; len1 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred2_0 = ptr1;
+        deferred2_1 = len1;
+        return getStringFromWasm0(ptr1, len1);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * @param {string} start_val_str
  * @param {number} max_steps
  * @param {number} beta
@@ -71,6 +93,37 @@ export function run_finite_theta_wasm(prime, extension_degree, dimensions_json, 
         return getStringFromWasm0(ptr2, len2);
     } finally {
         wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * @param {bigint} a
+ * @param {bigint} b
+ * @param {bigint} u_z
+ * @param {bigint} v_z
+ * @param {number} ratio_b_over_a
+ * @param {number} c_over_a
+ * @param {number} b_sign
+ * @param {number} max_horizon
+ * @param {number} exact_limit
+ * @returns {string}
+ */
+export function run_order6_positivity_wasm(a, b, u_z, v_z, ratio_b_over_a, c_over_a, b_sign, max_horizon, exact_limit) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ret = wasm.run_order6_positivity_wasm(a, b, u_z, v_z, ratio_b_over_a, c_over_a, b_sign, max_horizon, exact_limit);
+        var ptr1 = ret[0];
+        var len1 = ret[1];
+        if (ret[3]) {
+            ptr1 = 0; len1 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred2_0 = ptr1;
+        deferred2_1 = len1;
+        return getStringFromWasm0(ptr1, len1);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
     }
 }
 
@@ -259,7 +312,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_cast_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 31, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 41, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__h6d88c33cb9854d57);
             return ret;
         },
