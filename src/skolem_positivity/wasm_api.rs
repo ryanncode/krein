@@ -129,6 +129,36 @@ pub fn order6_presets() -> Vec<Order6Preset> {
             max_horizon: 1_000_000_000_000_000,
             exact_limit: 250,
         },
+        Order6Preset {
+            id: "pyth_2_1_delayed_2690".to_string(),
+            label: "(2, 1) ρ = 5 · B/A = +1.2, C/A = 5 (First Flip m = 2,690)".to_string(),
+            short_tag: "Delayed m = 2,690".to_string(),
+            description: "All exact BigInt terms up to n = 2,000 stay strictly nonnegative; continued-fraction jumping certifies the first sign flip past the exact sweep at m = 2,690.".to_string(),
+            a: 2,
+            b: 1,
+            u_z: 1,
+            v_z: 0,
+            ratio_b_over_a: 1.2,
+            c_over_a: 5.0,
+            b_sign: 1,
+            max_horizon: 1_000_000_000_000_000,
+            exact_limit: 250,
+        },
+        Order6Preset {
+            id: "pyth_4_1_horizon_7m".to_string(),
+            label: "(4, 1) ρ = 17 · B/A = -0.5, C/A = 5 (Deep Flip m = 7.8M)".to_string(),
+            short_tag: "Deep m = 7.8M".to_string(),
+            description: "Deep critical wall inside |B|/A = 0.5 < π with C/A = 5: the exact BigInt sweep finds 0 negatives, while 256-bit CF jumping certifies negativity at m = 7,815,091.".to_string(),
+            a: 4,
+            b: 1,
+            u_z: 1,
+            v_z: 0,
+            ratio_b_over_a: 0.5,
+            c_over_a: 5.0,
+            b_sign: -1,
+            max_horizon: 1_000_000_000_000_000,
+            exact_limit: 250,
+        },
     ]
 }
 
@@ -287,12 +317,28 @@ mod tests {
             assert!(payload.exact_sweep.companion_matches_exact);
             assert!(!payload.convergents.is_empty());
             assert!(!payload.jumps.is_empty());
-            if preset.ratio_b_over_a >= 3.2 {
+            if preset.ratio_b_over_a >= 3.2
+                || preset.id == "pyth_2_1_delayed_2690"
+                || preset.id == "pyth_4_1_horizon_7m"
+            {
                 assert!(
                     payload.certified_negative_count > 0,
                     "expected certified negative on preset {}",
                     preset.id
                 );
+                assert!(
+                    payload.lean_certificate.is_some(),
+                    "expected Lean certificate on preset {}",
+                    preset.id
+                );
+            }
+            if preset.id == "pyth_2_1_delayed_2690" {
+                assert_eq!(payload.exact_sweep.negative_count, 0);
+                assert_eq!(payload.first_certified_negative_m, Some(2_690));
+            }
+            if preset.id == "pyth_4_1_horizon_7m" {
+                assert_eq!(payload.exact_sweep.negative_count, 0);
+                assert_eq!(payload.first_certified_negative_m, Some(7_815_091));
             }
         }
     }

@@ -10,6 +10,33 @@ const codeStyle = {
 };
 
 const EXPLAINERS: Record<string, { title: string; content: JSX.Element }> = {
+  order6: {
+    title: 'Order-6 Positivity Critical Wall (Tab 4)',
+    content: (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+        <div>
+          <strong style={{ color: '#38bdf8' }}>Idea:</strong> For order-6 linear recurrences whose
+          dominant characteristic roots are a real double root <InlineMath math="\rho" /> and a
+          conjugate pair of double roots <InlineMath math="\lambda, \bar{\lambda}" /> with{' '}
+          <InlineMath math="|\lambda| = \rho" />, positivity reduces to the half-angle inequality
+          <BlockMath math="(Am + C)(1 - \cos\theta_m) + B\sin\theta_m = 2\cos^2(\theta_m/2)\big[(Am + C)\tan^2(\theta_m/2) + B\tan(\theta_m/2)\big]" />
+          Inside the critical wall <InlineMath math="|B|/A < 2\pi" />, sign flips can be delayed
+          millions of steps past any direct integer sweep until a continued-fraction convergent or
+          Ostrowski inhomogeneous sum aligns <InlineMath math="\theta_m" /> near{' '}
+          <InlineMath math="0 \pmod{2\pi}" />.
+        </div>
+        <div>
+          <strong style={{ color: '#10b981' }}>In Code:</strong> Tab 4 reduces{' '}
+          <InlineMath math="(m\alpha - \phi) \bmod 1" /> in 256-bit fixed-point{' '}
+          <code style={codeStyle}>BigInt</code> arithmetic, certifies sign brackets via portable{' '}
+          <code style={codeStyle}>wasm32 IntervalF64</code> up to{' '}
+          <InlineMath math="m = 10^{15}" />, and exports kernel-checkable{' '}
+          <code style={codeStyle}>SkolemPositivityToy.verifyConvergentSignWitness</code> Lean 4
+          proof snippets.
+        </div>
+      </div>
+    ),
+  },
   divisibility: {
     title: 'Divisibility Slices & Valuation Distance',
     content: (
@@ -285,7 +312,7 @@ export function TheoryTab() {
           explaining why their spacing follows the Gaussian Unitary Ensemble (GUE) of quantum chaos.
         </p>
         <p style={{ marginBottom: 0 }}>
-          This application pairs three computational tools with a companion Lean 4 library (
+          This application pairs four computational tools with a companion Lean 4 library (
           <code style={codeStyle}>tensor-sieve</code>). Tab 1 constructs finite-dimensional{' '}
           <InlineMath math="J" />-self-adjoint operators (<InlineMath math="JC = C^*J" />) on
           divisibility slices of composite integers and measures their eigenvalue spacing ratio{' '}
@@ -295,7 +322,12 @@ export function TheoryTab() {
           experiments. Tab 3 (<strong>GRH Prototype</strong>) reconstructs the finite-field testbed
           from Alpöge&apos;s <code style={codeStyle}>remark.pdf</code> (path-quadric Parseval
           sweeps, high-multiplicity Stepanov/Hasse solvers across <InlineMath math="m \ge p" />,
-          finite Weil dual pairs, and checked Lean 4 witnesses).
+          finite Weil dual pairs, and checked Lean 4 witnesses). Tab 4 (
+          <strong>Order-6 Positivity</strong>) probes the characteristic-free Gaussian-prime order-6
+          critical wall up to <InlineMath math="m = 10^{15}" /> using 256-bit{' '}
+          <code style={codeStyle}>BigInt</code> angle reduction, certified{' '}
+          <code style={codeStyle}>IntervalF64</code> continued-fraction / Ostrowski jumping, and
+          exportable <code style={codeStyle}>SkolemPositivityToy</code> Lean 4 witnesses.
         </p>
       </div>
 
@@ -470,6 +502,19 @@ export function TheoryTab() {
                 gap: '0.3rem',
               }}
             >
+              <li>
+                <span
+                  onClick={() => handleTermClick('order6')}
+                  style={{
+                    color: '#38bdf8',
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                    textDecorationStyle: 'dotted',
+                  }}
+                >
+                  Order-6 Positivity Critical Wall (Tab 4)
+                </span>
+              </li>
               <li>
                 <span
                   onClick={() => handleTermClick('observable')}

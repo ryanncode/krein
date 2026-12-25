@@ -52,8 +52,8 @@ jobs:
       - name: Run Cross-Repo Differential Parity Audit
         run: python3 tensor-sieve/scripts/diff_audit_krein.py --krein-dir krein --count 1000
 
-      - name: Run Order-6 Critical Wall High-Precision Oracle
-        run: python3 tensor-sieve/scripts/skolem_order6_oracle.py --krein-dir krein
+      - name: Run Order-6 Critical Wall High-Precision Oracle & Lean Cert Check
+        run: python3 tensor-sieve/scripts/skolem_order6_oracle.py --krein-dir krein --verify-lean-certs
 
       - name: Build Node WASM & Run wasm32/TS Parity Suite
         working-directory: krein

@@ -7,7 +7,9 @@ use krein::alpoge_toy::path_quadric::{compute_n_quadric_direct, compute_n_quadri
 use krein::alpoge_toy::{
     is_elliptic_nonsingular, CurveSpec, MultiplicityEngineKind, CANONICAL_FIXTURES,
 };
+use krein::skolem_positivity::recurrence::{exact_gaussian_critical_terms, order6_coeffs_bigint};
 use krein::skolem_positivity::wasm_api::build_order6_positivity_payload;
+use num_bigint::BigInt;
 use krein::{
     build_slice_matrices, count_factors, cross_branch_amplitude, distinct_prime_factors,
     emission_spectrum_down, next_slice, p_adic_valuation, valuation_divergence,
@@ -275,6 +277,34 @@ fn handle_request(req: &Value, mutation: Option<&str>) -> Value {
                 let val = compute_n_quadric_from_traces(n_mod, &traces, k_vars);
                 json!({ "ok": true, "value": val.to_string() })
             }
+        }
+        "order6_coeffs" => {
+            let a = req["a"].as_i64().unwrap_or(0);
+            let b = req["b"].as_i64().unwrap_or(0);
+            let mut coeffs = order6_coeffs_bigint(a, b);
+            if mutation == Some("wrong_order6_c3") {
+                let ba = BigInt::from(a);
+                let bb = BigInt::from(b);
+                let rho = &ba * &ba + &bb * &bb;
+                let tau = BigInt::from(2i64) * (&ba * &ba - &bb * &bb);
+                let rho2 = &rho * &rho;
+                let tau2 = &tau * &tau;
+                // Reintroduce the exact 3*rho^2 / 2*tau*rho^2 typo Lean caught in Phase 14
+                coeffs[3] = BigInt::from(2i64) * &rho * (&tau2 + BigInt::from(3i64) * &rho2)
+                    + BigInt::from(2i64) * &tau * &rho2;
+            }
+            let strs: Vec<String> = coeffs.into_iter().map(|c| c.to_string()).collect();
+            json!({ "ok": true, "value": strs })
+        }
+        "gaussian_critical_seq" => {
+            let a = req["a"].as_i64().unwrap_or(0);
+            let b = req["b"].as_i64().unwrap_or(0);
+            let a_coeff = req["A"].as_i64().unwrap_or(0);
+            let b_coeff = req["B"].as_i64().unwrap_or(0);
+            let c_coeff = req["C"].as_i64().unwrap_or(0);
+            let m = req["m"].as_u64().unwrap_or(0) as usize;
+            let terms = exact_gaussian_critical_terms(a, b, 1, 0, a_coeff, b_coeff, c_coeff, m);
+            json!({ "ok": true, "value": terms[m].to_string() })
         }
         "order6_scan" => {
             let a = req["a"].as_i64().unwrap_or(2);

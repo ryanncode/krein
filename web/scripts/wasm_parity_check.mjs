@@ -48,15 +48,19 @@ async function loadCompiledPresets(wasmDir) {
       'ES2022',
       '--moduleResolution',
       'Bundler',
+      '--rootDir',
+      path.join(webDir, 'src'),
       '--outDir',
       tsOutDir,
       path.join(webDir, 'src', 'alpoge_toy', 'presets.ts'),
+      path.join(webDir, 'src', 'tabs', 'types.ts'),
+      path.join(webDir, 'src', 'tabs', 'order6Types.ts'),
     ],
     { cwd: webDir, stdio: 'inherit' }
   );
   // Ensure Node treats emitted files as ESM regardless of outer package.json
   fs.writeFileSync(path.join(tsOutDir, 'package.json'), '{"type":"module"}\n', 'utf8');
-  const presetsJs = path.join(tsOutDir, 'presets.js');
+  const presetsJs = path.join(tsOutDir, 'alpoge_toy', 'presets.js');
   return import(pathToFileURL(presetsJs).href);
 }
 
@@ -219,7 +223,7 @@ async function main() {
 
   // Gate W5: Order-6 SkolemPositivity Critical Wall (256-bit BigInt + IntervalF64 on wasm32)
   const o6Presets = JSON.parse(wasm.list_order6_presets_wasm());
-  assert.ok(Array.isArray(o6Presets) && o6Presets.length >= 5, 'Expected >= 5 order-6 presets');
+  assert.ok(Array.isArray(o6Presets) && o6Presets.length >= 7, 'Expected >= 7 order-6 presets');
   for (const preset of o6Presets) {
     const o6 = JSON.parse(
       wasm.run_order6_positivity_wasm(
@@ -244,11 +248,25 @@ async function main() {
     if (preset.id === 'pyth_2_1_subwall') {
       assert.ok(o6.certified_negative_count > 0);
       assert.strictEqual(o6.first_certified_negative_m, 1);
-      assert.ok(o6.lean_certificate && o6.lean_certificate.lean_snippet.includes('verifyConvergentSignWitness'));
+      assert.ok(
+        o6.lean_certificate &&
+          o6.lean_certificate.lean_snippet.includes('verifyConvergentSignWitness') &&
+          o6.lean_certificate.lean_snippet.includes('(-6)')
+      );
     }
     if (preset.id === 'pyth_5_2_ostrowski') {
       assert.strictEqual(o6.is_inhomogeneous, true);
       assert.ok(o6.jumps.some((j) => j.source.startsWith('ostrowski')));
+    }
+    if (preset.id === 'pyth_2_1_delayed_2690') {
+      assert.strictEqual(o6.exact_sweep.negative_count, 0);
+      assert.strictEqual(o6.first_certified_negative_m, 2690);
+      assert.ok(o6.lean_certificate && o6.lean_certificate.m === 2690);
+    }
+    if (preset.id === 'pyth_4_1_horizon_7m') {
+      assert.strictEqual(o6.exact_sweep.negative_count, 0);
+      assert.strictEqual(o6.first_certified_negative_m, 7815091);
+      assert.ok(o6.lean_certificate && o6.lean_certificate.m === 7815091);
     }
   }
   console.log(

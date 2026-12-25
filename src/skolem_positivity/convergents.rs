@@ -319,25 +319,52 @@ pub fn evaluate_jump_certified(
     }
 }
 
-fn format_dyadic_rat_floor(x: f64, scale_pow10: u64) -> String {
-    let s = scale_pow10 as f64;
-    let num = (x * s).floor() as i128;
-    format!("({num} / {scale_pow10})")
-}
-
-fn format_dyadic_rat_ceil(x: f64, scale_pow10: u64) -> String {
-    let s = scale_pow10 as f64;
-    let num = (x * s).ceil() as i128;
+fn format_dyadic_rat(num: i128, scale_pow10: u128) -> String {
     format!("({num} / {scale_pow10})")
 }
 
 fn format_param_rat(x: f64) -> String {
     let scaled = (x * 1000.0).round() as i64;
     if scaled % 1000 == 0 {
-        format!("{}", scaled / 1000)
+        let val = scaled / 1000;
+        if val < 0 {
+            format!("({val})")
+        } else {
+            format!("{val}")
+        }
     } else {
         format!("({scaled} / 1000)")
     }
+}
+
+/// Exact integer verification that the quantized rational certificate parameters strictly satisfy
+/// `SkolemPositivityToy.verifyConvergentSignWitness` (with `tail_bound = 0`):
+/// `A > 0`, `A*m + C > 0`, `cos2_lo > 0`, `u_lo <= u_hi`, and `(A*m + C)*u^2 + B*u < 0`
+/// at both `u = u_lo` and `u = u_hi`.
+fn exact_rat_cert_holds(
+    a_num: i64,
+    b_num: i64,
+    c_num: i64,
+    m: u64,
+    u_lo_num: i128,
+    u_hi_num: i128,
+    u_scale: u128,
+    cos2_num: i128,
+) -> bool {
+    if a_num <= 0 || cos2_num <= 0 || u_lo_num > u_hi_num {
+        return false;
+    }
+    let lin = BigInt::from(a_num) * BigInt::from(m) + BigInt::from(c_num);
+    if !lin.is_positive() {
+        return false;
+    }
+    let b_big = BigInt::from(b_num);
+    let scale_big = BigInt::from(u_scale);
+    let eval_num = |u_num: i128| -> BigInt {
+        let u_big = BigInt::from(u_num);
+        &lin * &u_big * &u_big + &b_big * &u_big * &scale_big
+    };
+    eval_num(u_lo_num).is_negative() && eval_num(u_hi_num).is_negative()
 }
 
 /// Build an exportable Lean 4 `verifyConvergentSignWitness` theorem snippet for a certified
@@ -355,20 +382,66 @@ pub fn build_lean_certificate(
     {
         return None;
     }
-    // Choose a decimal denominator large enough to resolve [tan_lo, tan_hi] without collapsing
-    let scale: u64 = if jump.m <= 1_000 {
+    let a_num = (a_coeff * 1000.0).round() as i64;
+    let b_num = (b_coeff * 1000.0).round() as i64;
+    let c_num = (c_coeff * 1000.0).round() as i64;
+
+    // Pick a cos2_lo rational floor strictly > 0
+    let (cos2_num, cos2_scale) = {
+        let n4 = (jump.cos2_lo * 10_000.0).floor() as i128;
+        if n4 > 0 {
+            (n4, 10_000u128)
+        } else {
+            let n6 = (jump.cos2_lo * 1_000_000.0).floor() as i128;
+            if n6 > 0 {
+                (n6, 1_000_000u128)
+            } else {
+                return None;
+            }
+        }
+    };
+
+    // Choose a decimal denominator large enough to resolve [tan_lo, tan_hi] without collapsing,
+    // refining by 10^3 up to twice if rounding blurs a tight boundary.
+    let base_scale: u128 = if jump.m <= 1_000 {
         1_000_000
     } else if jump.m <= 1_000_000_000 {
         1_000_000_000_000
     } else {
         1_000_000_000_000_000_000
     };
+    let candidate_scales = [
+        base_scale,
+        base_scale.saturating_mul(1_000),
+        base_scale.saturating_mul(1_000_000),
+    ];
+
+    let mut chosen: Option<(i128, i128, u128)> = None;
+    for scale in candidate_scales {
+        let s = scale as f64;
+        if !s.is_finite()
+            || jump.tan_lo.abs() * s > 1e15
+            || jump.tan_hi.abs() * s > 1e15
+        {
+            continue;
+        }
+        let u_lo_num = (jump.tan_lo * s).floor() as i128;
+        let u_hi_num = (jump.tan_hi * s).ceil() as i128;
+        if exact_rat_cert_holds(
+            a_num, b_num, c_num, jump.m, u_lo_num, u_hi_num, scale, cos2_num,
+        ) {
+            chosen = Some((u_lo_num, u_hi_num, scale));
+            break;
+        }
+    }
+    let (u_lo_num, u_hi_num, scale) = chosen?;
+
     let a_rat = format_param_rat(a_coeff);
     let b_rat = format_param_rat(b_coeff);
     let c_rat = format_param_rat(c_coeff);
-    let u_lo_rat = format_dyadic_rat_floor(jump.tan_lo, scale);
-    let u_hi_rat = format_dyadic_rat_ceil(jump.tan_hi, scale);
-    let cos2_lo_rat = format_dyadic_rat_floor(jump.cos2_lo, 10_000);
+    let u_lo_rat = format_dyadic_rat(u_lo_num, scale);
+    let u_hi_rat = format_dyadic_rat(u_hi_num, scale);
+    let cos2_lo_rat = format_dyadic_rat(cos2_num, cos2_scale);
 
     let lean_snippet = format!(
         "theorem order6_sign_flip_m_{m} :\n    SkolemPositivityToy.verifyConvergentSignWitness\n      {a_rat} {b_rat} {c_rat} {u_lo_rat} {u_hi_rat} {cos2_lo_rat} 0 {m} = true := by\n  unfold SkolemPositivityToy.verifyConvergentSignWitness\n  norm_num",
@@ -393,6 +466,17 @@ mod tests {
     use crate::skolem_positivity::bigint_angle::{alpha_gaussian_256, phi_gaussian_256};
 
     #[test]
+    fn format_param_rat_parenthesizes_negatives() {
+        assert_eq!(format_param_rat(1.0), "1");
+        assert_eq!(format_param_rat(0.0), "0");
+        assert_eq!(format_param_rat(-6.0), "(-6)");
+        assert_eq!(format_param_rat(-7.0), "(-7)");
+        assert_eq!(format_param_rat(-2.0), "(-2)");
+        assert_eq!(format_param_rat(-4.5), "(-4500 / 1000)");
+        assert_eq!(format_param_rat(1.2), "(1200 / 1000)");
+    }
+
+    #[test]
     fn convergents_and_certified_negative_jumps_up_to_1e15() {
         let alpha = alpha_gaussian_256(2, 1);
         let phi = BigInterval::zero();
@@ -410,8 +494,9 @@ mod tests {
             .filter(|e| e.tier == SignTier::CertifiedNegative)
             .collect();
         assert!(!negs.is_empty(), "expected certified negative jumps at |B|/A = 6");
-        let cert = build_lean_certificate(negs[0], 1.0, -6.0, 0.0);
-        assert!(cert.is_some());
+        let cert = build_lean_certificate(negs[0], 1.0, -6.0, 0.0).expect("valid lean cert");
+        assert_eq!(cert.b_rat, "(-6)");
+        assert!(cert.lean_snippet.contains("1 (-6) 0"));
     }
 
     #[test]

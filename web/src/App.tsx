@@ -118,8 +118,8 @@ function App() {
             }}
           >
             Interactive browser workbench for discrete <InlineMath math="J" />-self-adjoint
-            divisibility operators, the Weil explicit formula for Riemann zeta zeros, and the
-            Alpöge finite-field GRH prototype.
+            divisibility operators, the Weil explicit formula for Riemann zeta zeros, the
+            Alpöge finite-field GRH prototype, and the Order-6 Skolem positivity critical wall.
           </p>
           <div
             style={{

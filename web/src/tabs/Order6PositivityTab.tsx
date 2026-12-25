@@ -384,25 +384,52 @@ export function Order6PositivityTab() {
             />
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', minWidth: '175px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', minWidth: '220px' }}>
             <label
               htmlFor="o6-ratio"
               style={{ fontSize: '11px', color: '#9ca3af', fontWeight: 600 }}
             >
               |B|/A = {ratioBOverA.toFixed(2)} (2π ≈ 6.28, c = 7)
             </label>
-            <input
-              id="o6-ratio"
-              type="range"
-              min={0}
-              max={8}
-              step={0.1}
-              value={ratioBOverA}
-              onChange={(e) => {
-                setActivePresetId('');
-                setRatioBOverA(Number(e.target.value));
-              }}
-            />
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+              <input
+                id="o6-ratio"
+                type="range"
+                min={0}
+                max={8}
+                step={0.05}
+                value={ratioBOverA}
+                onChange={(e) => {
+                  setActivePresetId('');
+                  setRatioBOverA(Number(e.target.value));
+                }}
+                style={{ flex: 1 }}
+              />
+              <input
+                aria-label="|B|/A exact value"
+                type="number"
+                min={0}
+                max={8}
+                step={0.01}
+                value={ratioBOverA}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (Number.isFinite(val)) {
+                    setActivePresetId('');
+                    setRatioBOverA(Math.max(0, Math.min(8, val)));
+                  }
+                }}
+                style={{
+                  width: '72px',
+                  padding: '0.35rem 0.45rem',
+                  background: '#1e1e24',
+                  border: '1px solid #4b5563',
+                  color: '#f3f4f6',
+                  borderRadius: '4px',
+                  fontFamily: 'monospace',
+                }}
+              />
+            </div>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
